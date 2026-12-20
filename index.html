@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Station Hub — Separate Apps</title>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 font-sans antialiased flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 px-4 py-4">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
+          SH
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Station Hub</h1>
+          <p class="text-xs text-slate-500">Launch each tool separately — nothing combined</p>
+        </div>
+      </div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        Ready for Cloud Hosting
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Launcher Grid -->
+  <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
+    <div class="max-w-5xl w-full space-y-6">
+      <div class="grid md:grid-cols-3 gap-5">
+        <!-- Card 1: Excel-Style DSR -->
+        <a href="DSR%20Final%20201226.html" class="group bg-white rounded-2xl border border-slate-200 hover:border-emerald-500 p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-extrabold text-xl border border-emerald-100">
+              ⛽
+            </div>
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900 group-hover:text-emerald-700 transition">HSD+MS DSR</h2>
+              <p class="text-xs font-mono text-slate-400 mt-0.5">DSR Final 201226.html</p>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Full-width Excel-style Diesel &amp; Petrol daily sales register with multi-month sheets, live variation limits, Enter-key navigation, and last-day rollover lock.
+            </p>
+          </div>
+          <div class="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700">
+            <span>Open HSD+MS DSR</span>
+            <span class="group-hover:translate-x-1 transition">→</span>
+          </div>
+        </a>
+
+        <!-- Card 2: CNG DSR -->
+        <a href="CNG%20DSR%20Final%20201226.html" class="group bg-white rounded-2xl border border-slate-200 hover:border-teal-500 p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="w-12 h-12 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center font-extrabold text-xl border border-teal-100">
+              📈
+            </div>
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900 group-hover:text-teal-700 transition">CNG DSR</h2>
+              <p class="text-xs font-mono text-slate-400 mt-0.5">CNG DSR Final 201226.html</p>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Daily Sales Register &amp; purchase reconciler for Ajanta Fill N Fly (152706) with invoice import, meter reset tracking, and Excel export.
+            </p>
+          </div>
+          <div class="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-700">
+            <span>Open CNG DSR</span>
+            <span class="group-hover:translate-x-1 transition">→</span>
+          </div>
+        </a>
+
+        <!-- Card 3: Paytm Tally App -->
+        <a href="Paytm%20Final%20201226.html" class="group bg-white rounded-2xl border border-slate-200 hover:border-indigo-500 p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-xl">
+              ₹
+            </div>
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900 group-hover:text-indigo-700 transition">Paytm Tally App</h2>
+              <p class="text-xs font-mono text-slate-400 mt-0.5">Paytm Final 201226.html</p>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Dispenser &amp; shift settlement reconciler with DSM roster, Credit Customer carve-outs, PAYTM_POS view, RRN/VPA verification, and Monthly Bank Tally.
+            </p>
+          </div>
+          <div class="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-700">
+            <span>Open Paytm Tally App</span>
+            <span class="group-hover:translate-x-1 transition">→</span>
+          </div>
+        </a>
+      </div>
+
+      <!-- Footer Note -->
+      <div class="bg-white/80 border border-slate-200 rounded-xl px-4 py-3 text-center text-xs text-slate-500">
+        All three apps stay completely separate in their own files and keep their own independent saved data &amp; JSON backups.
+      </div>
+    </div>
+  </main>
+</body>
+</html>

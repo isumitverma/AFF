@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSR — Diesel &amp; Petrol Daily Sales Register</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- React 18 & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    /* Crisp Excel-like borders and sticky date column */
+    .excel-table th, .excel-table td {
+      border: 1px solid #cbd5e1;
+      padding: 4px 6px;
+      white-space: nowrap;
+    }
+    .excel-table thead th {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 10px;
+      letter-spacing: 0.02em;
+      text-align: center;
+    }
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      background-color: #f8fafc;
+    }
+    .excel-table thead th.sticky-col {
+      z-index: 20;
+      background-color: #e2e8f0;
+    }
+    /* Remove number input spinner arrows throughout */
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect, useRef } = React;
+
+    // =========================================================================
+    // 1. MULTI-MONTH BLANK INITIAL DSR STRUCTURE
+    // =========================================================================
+    const STORAGE_KEY = 'dsr_excel_standalone_v3';
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const getMonthKey = (year, mIdx) => `${year}-${String(mIdx + 1).padStart(2, '0')}`;
+    const daysInMonth = (year, mIdx) => new Date(year, mIdx + 1, 0).getDate();
+    const fmtInt = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)).toString() : '0');
+
+    function createEmptySheet(year, monthIndex) {
+      return {
+        year,
+        monthIndex,
+        diesel: {
+          id: 'diesel',
+          name: 'DIESEL',
+          lossRate: 0.002,
+          lossLabel: 'HANDLING LOSS',
+          openingStock: 0,
+          nozzleNames: [
+            'METER 1', 'METER 2', 'METER 3', 'METER 4', 'METER 5',
+            'METER 6', 'METER 7', 'METER 8', 'METER 9', 'METER 10'
+          ],
+          openingMeters: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          tankConfigs: [
+            { id: 't1', dipLabel: '70 KL', stockLabel: '70 KL' },
+            { id: 't2', dipLabel: '45 KL', stockLabel: '45 KL' }
+          ],
+          entries: []
+        },
+        petrol: {
+          id: 'petrol',
+          name: 'PETROL',
+          lossRate: 0.0075,
+          lossLabel: 'EVAPORATION & HANDLING LOSS',
+          openingStock: 0,
+          nozzleNames: ['METER 5', 'METER 6', 'METER 7', 'METER 8', 'METER 9', 'METER 10'],
+          openingMeters: [0, 0, 0, 0, 0, 0],
+          tankConfigs: [{ id: 't1', dipLabel: '20 KL', stockLabel: '20 KL' }],
+          entries: []
+        }
+      };
+    }
+
+    function createInitialStore() {
+      const decKey = getMonthKey(2026, 11);
+      return {
+        activeKey: decKey,
+        sheets: {
+          [decKey]: createEmptySheet(2026, 11)
+        }
+      };
+    }
+
+    // =========================================================================
+    // 2. FULL 1..31 DAY EXCEL LEDGER ENGINE
+    // =========================================================================
+    function buildExcelRows(product, totalDays) {
+      const entryMap = {};
+      (product.entries || []).forEach((e) => { entryMap[e.day] = e; });
+
+      let prevClosing = Number(product.openingStock) || 0;
+      let prevMeters = [...product.openingMeters];
+      let totalReceipt = 0;
+      let totalSale = 0;
+
+      const rows = [];
+      for (let day = 1; day <= totalDays; day++) {
+        const entry = entryMap[day] || null;
+        const openingStock = prevClosing;
+        const receipt = entry ? Number(entry.receipt) || 0 : 0;
+        const totalStock = openingStock + receipt;
+
+        const nozzleSales = product.nozzleNames.map((_, idx) => {
+          if (!entry) return 0;
+          const curr = Number(entry.meters[idx] ?? prevMeters[idx] ?? 0);
+          const prev = Number(prevMeters[idx] ?? 0);
+          return curr > 0 ? curr - prev : 0;
+        });
+
+        const meterSale = nozzleSales.reduce((a, b) => a + b, 0);
+        const testing = entry ? Number(entry.testing) || 0 : 0;
+        const actualSale = meterSale - testing;
+        const closingStock = Math.max(0, totalStock - actualSale);
+
+        const tanks = entry
+          ? product.tankConfigs.map((_, i) => ({
+              dip: entry.tanks?.[i]?.dip ?? '',
+              stock: Number(entry.tanks?.[i]?.stock) || 0
+            }))
+          : product.tankConfigs.map(() => ({ dip: '', stock: 0 }));
+
+        const dipStock = entry ? tanks.reduce((s, t) => s + t.stock, 0) : 0;
+        const variation = entry && dipStock > 0 ? dipStock - closingStock : 0;
+
+        totalReceipt += receipt;
+        totalSale += actualSale;
+        prevClosing = closingStock;
+        if (entry) {
+          prevMeters = product.nozzleNames.map((_, idx) => Number(entry.meters[idx] ?? prevMeters[idx] ?? 0));
+        }
+
+        rows.push({
+          day, hasEntry: !!entry, openingStock, receipt, totalStock,
+          actualSale, closingStock, dipStock, variation, meterSale, testing,
+          tanks, meters: entry ? entry.meters : null, nozzleSales
+        });
+      }
+
+      const opStock = Number(product.openingStock) || 0;
+      const grandTotalStock = opStock + totalReceipt;
+      const finalClosingStock = Math.max(0, grandTotalStock - totalSale);
+      const handlingLoss = Math.round(totalSale * (Number(product.lossRate) || 0));
+      const actualClosingBalance = Math.max(0, finalClosingStock - handlingLoss);
+
+      return {
+        rows,
+        summary: {
+          opStock, totalReceipt, grandTotalStock, totalSale,
+          finalClosingStock, handlingLoss, actualClosingBalance,
+          lastMeters: prevMeters
+        }
+      };
+    }
+
+    // =========================================================================
+    // 3. MAIN APP
+    // =========================================================================
+    function App() {
+      const [store, setStore] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const p = JSON.parse(saved);
+            if (p?.sheets && p?.activeKey) return p;
+          }
+        } catch (e) {}
+        return createInitialStore();
+      });
+      const [fuel, setFuel] = useState('diesel'); // diesel | petrol
+      const [editDay, setEditDay] = useState(null);
+      const [openingModal, setOpeningModal] = useState(false);
+      const [rolloverModal, setRolloverModal] = useState(false);
+      const [toast, setToast] = useState('');
+      const restoreRef = useRef(null);
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) {}
+      }, [store]);
+
+      const notify = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3000);
+      };
+
+      const currentSheet = store.sheets[store.activeKey] || createEmptySheet(2026, 11);
+      const { year, monthIndex } = currentSheet;
+      const product = currentSheet[fuel];
+      const maxDays = daysInMonth(year, monthIndex);
+      const { rows, summary } = useMemo(() => buildExcelRows(product, maxDays), [product, maxDays]);
+
+      const lastEnteredDay = useMemo(() => {
+        const valid = (product.entries || []).filter((e) => e.day >= 1 && e.day <= maxDays);
+        return valid.length > 0 ? Math.max(...valid.map((e) => e.day)) : 0;
+      }, [product.entries, maxDays]);
+
+      const nextAllowedDay = Math.min(lastEnteredDay + 1, maxDays);
+
+      const isMonthCompleteForRollover = useMemo(() => {
+        const dieselDone = (currentSheet.diesel?.entries || []).some((e) => e.day === maxDays);
+        const petrolDone = (currentSheet.petrol?.entries || []).some((e) => e.day === maxDays);
+        return dieselDone && petrolDone;
+      }, [currentSheet, maxDays]);
+
+      const handleOpenRollover = () => {
+        if (!isMonthCompleteForRollover) {
+          notify(`Complete Day ${maxDays} entries for both Diesel and Petrol before rolling over.`);
+          return;
+        }
+        setRolloverModal(true);
+      };
+
+      const handleSelectMonthYear = (nextMonthIndex, nextYear) => {
+        const key = getMonthKey(nextYear, nextMonthIndex);
+        setStore((prev) => {
+          if (prev.sheets[key]) return { ...prev, activeKey: key };
+          return {
+            ...prev,
+            activeKey: key,
+            sheets: { ...prev.sheets, [key]: createEmptySheet(nextYear, nextMonthIndex) }
+          };
+        });
+      };
+
+      const openDayModal = (day) => {
+        const hasEntry = (product.entries || []).some((e) => e.day === day);
+        if (hasEntry) {
+          if (day !== lastEnteredDay) {
+            notify(`Only the last entry (Day ${lastEnteredDay}) can be edited.`);
+            return;
+          }
+          setEditDay(day);
+          return;
+        }
+        if (day !== nextAllowedDay) {
+          notify(`Please enter Day ${nextAllowedDay} first.`);
+          return;
+        }
+        setEditDay(day);
+      };
+
+      const handleSaveDay = (payload) => {
+        setStore((prev) => {
+          const sheet = prev.sheets[prev.activeKey];
+          const p = sheet[fuel];
+          const idx = p.entries.findIndex((e) => e.day === payload.day);
+          const next = idx >= 0
+            ? p.entries.map((e, i) => (i === idx ? payload : e))
+            : [...p.entries, payload].sort((a, b) => a.day - b.day);
+          return {
+            ...prev,
+            sheets: {
+              ...prev.sheets,
+              [prev.activeKey]: { ...sheet, [fuel]: { ...p, entries: next } }
+            }
+          };
+        });
+        setEditDay(null);
+        notify(`Saved Day ${payload.day} (${product.name})`);
+      };
+
+      const handleDeleteDay = (day) => {
+        setStore((prev) => {
+          const sheet = prev.sheets[prev.activeKey];
+          return {
+            ...prev,
+            sheets: {
+              ...prev.sheets,
+              [prev.activeKey]: {
+                ...sheet,
+                [fuel]: { ...sheet[fuel], entries: sheet[fuel].entries.filter((e) => e.day !== day) }
+              }
+            }
+          };
+        });
+        setEditDay(null);
+        notify(`Cleared Day ${day}`);
+      };
+
+      const handleSaveOpening = (stock, meters) => {
+        setStore((prev) => {
+          const sheet = prev.sheets[prev.activeKey];
+          return {
+            ...prev,
+            sheets: {
+              ...prev.sheets,
+              [prev.activeKey]: {
+                ...sheet,
+                [fuel]: {
+                  ...sheet[fuel],
+                  openingStock: Number(stock) || 0,
+                  openingMeters: meters.map((m) => Number(m) || 0)
+                }
+              }
+            }
+          };
+        });
+        setOpeningModal(false);
+        notify(`Updated ${product.name} Opening Stock & Meters`);
+      };
+
+      // Carry forward Actual Closing Balance (after handling/evaporation loss) into a new month sheet
+      const handleRolloverNextMonth = (targetMonthIndex, targetYear) => {
+        if (!isMonthCompleteForRollover) {
+          setRolloverModal(false);
+          notify(`Complete Day ${maxDays} entries for both Diesel and Petrol before rolling over.`);
+          return;
+        }
+        const nextKey = getMonthKey(targetYear, targetMonthIndex);
+        const dieselLedger = buildExcelRows(currentSheet.diesel, maxDays).summary;
+        const petrolLedger = buildExcelRows(currentSheet.petrol, maxDays).summary;
+
+        setStore((prev) => {
+          const nextSheet = createEmptySheet(targetYear, targetMonthIndex);
+          nextSheet.diesel = {
+            ...currentSheet.diesel,
+            openingStock: dieselLedger.actualClosingBalance,
+            openingMeters: dieselLedger.lastMeters,
+            entries: []
+          };
+          nextSheet.petrol = {
+            ...currentSheet.petrol,
+            openingStock: petrolLedger.actualClosingBalance,
+            openingMeters: petrolLedger.lastMeters,
+            entries: []
+          };
+          return {
+            ...prev,
+            activeKey: nextKey,
+            sheets: { ...prev.sheets, [nextKey]: nextSheet }
+          };
+        });
+        setRolloverModal(false);
+        notify(`Rolled over to ${MONTH_NAMES[targetMonthIndex]} ${targetYear} using Actual Closing Balance`);
+      };
+
+      const handleExportCSV = () => {
+        const tankCols = product.tankConfigs.flatMap((t) => [`DIP ${t.dipLabel}`, `STOCK ${t.stockLabel}`]);
+        const meterCols = product.nozzleNames.flatMap((n) => [n, `${n} SALE`]);
+        const headers = ['DATE', 'OPENING STOCK', 'RECEIPT STOCK', 'TOTAL STOCK', 'ACTUAL SALE', 'CLOSING STOCK', 'DIP STOCK', 'VARIATION (+/-)', 'METER SALE', 'TESTING', 'ACTUAL SALE', ...tankCols, ...meterCols];
+        const lines = [headers.join(',')];
+        rows.forEach((r) => {
+          lines.push([
+            r.day, r.openingStock, r.receipt || '', r.totalStock, r.actualSale, r.closingStock,
+            r.dipStock, r.variation, r.meterSale, r.testing || '', r.actualSale,
+            ...r.tanks.flatMap((t) => [t.dip, t.stock || '']),
+            ...product.nozzleNames.flatMap((_, i) => [r.meters ? r.meters[i] : '', r.nozzleSales[i]])
+          ].join(','));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `DSR_${product.name}_${MONTH_NAMES[monthIndex]}_${year}.csv`;
+        a.click();
+        notify(`Exported ${product.name} CSV`);
+      };
+
+      const handleBackup = () => {
+        const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `DSR_Backup_${store.activeKey}.json`;
+        a.click();
+        notify('Downloaded JSON Backup');
+      };
+
+      const handleRestore = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const p = JSON.parse(String(ev.target?.result || ''));
+            if (p?.sheets && p?.activeKey) {
+              setStore(p);
+              notify('Restored multi-month DSR Backup!');
+            } else if (p?.diesel && p?.petrol) {
+              const y = p.year ?? 2026;
+              const m = p.monthIndex ?? 11;
+              const key = getMonthKey(y, m);
+              setStore((prev) => ({
+                activeKey: key,
+                sheets: { ...prev.sheets, [key]: { year: y, monthIndex: m, diesel: p.diesel, petrol: p.petrol } }
+              }));
+              notify('Restored DSR Month Backup!');
+            } else {
+              notify('Invalid DSR backup file');
+            }
+          } catch (err) {
+            notify('Could not read file');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col">
+          {/* Top Bar */}
+          <header className="bg-white border-b border-slate-300 sticky top-0 z-30">
+            <div className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-extrabold text-base text-slate-900">DSR Register</span>
+                <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-300">
+                  <button onClick={() => setFuel('diesel')} className={`px-3 py-1 rounded-md text-xs font-extrabold cursor-pointer ${fuel === 'diesel' ? 'bg-emerald-600 text-white' : 'text-slate-700'}`}>
+                    DIESEL (10 Nozzles)
+                  </button>
+                  <button onClick={() => setFuel('petrol')} className={`px-3 py-1 rounded-md text-xs font-extrabold cursor-pointer ${fuel === 'petrol' ? 'bg-blue-600 text-white' : 'text-slate-700'}`}>
+                    PETROL (6 Nozzles)
+                  </button>
+                </div>
+                <select value={monthIndex} onChange={(e) => handleSelectMonthYear(Number(e.target.value), year)} className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+                  {MONTH_NAMES.map((m, i) => <option key={m} value={i}>{m}</option>)}
+                </select>
+                <select value={year} onChange={(e) => handleSelectMonthYear(monthIndex, Number(e.target.value))} className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold">
+                  {[2025, 2026, 2027, 2028].map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button onClick={() => setOpeningModal(true)} className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer">
+                  Opening Setup
+                </button>
+                <button
+                  onClick={handleOpenRollover}
+                  title={isMonthCompleteForRollover ? 'Roll over to next month' : `Complete Day ${maxDays} for both Diesel and Petrol first`}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
+                    isMonthCompleteForRollover
+                      ? 'bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-900 cursor-pointer'
+                      : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  Next Month Rollover
+                </button>
+                <button onClick={handleExportCSV} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+                  Export CSV
+                </button>
+                <button onClick={handleBackup} className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold cursor-pointer">
+                  ↓ Backup
+                </button>
+                <button onClick={() => restoreRef.current?.click()} className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold cursor-pointer">
+                  ↑ Restore
+                </button>
+                <input ref={restoreRef} type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" />
+              </div>
+            </div>
+          </header>
+
+          {toast && (
+            <div className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg">
+              {toast}
+            </div>
+          )}
+
+          {/* FULL-WIDTH EXCEL-STYLE SPREADSHEET */}
+          <main className="w-full p-3 space-y-4">
+            <div className="bg-white border border-slate-300 rounded-lg shadow-sm overflow-x-auto w-full">
+              <table className="excel-table w-full text-[11px] font-mono border-collapse">
+                <thead>
+                  {/* Row 1 Headers */}
+                  <tr>
+                    <th className="sticky-col">DATE</th>
+                    <th>OPENING</th>
+                    <th>RECEIPT</th>
+                    <th>TOTAL</th>
+                    <th>ACTUAL</th>
+                    <th>CLOSING</th>
+                    <th>DIP</th>
+                    <th>VARIATION</th>
+                    <th>METER</th>
+                    <th>TESTING</th>
+                    <th>ACTUAL</th>
+                    {product.tankConfigs.map((t) => (
+                      <React.Fragment key={t.id}>
+                        <th className="bg-emerald-50">DIP</th>
+                        <th className="bg-emerald-50">STOCK</th>
+                      </React.Fragment>
+                    ))}
+                    <th className="bg-slate-200">DATE</th>
+                    {product.nozzleNames.map((n) => (
+                      <React.Fragment key={n}>
+                        <th>{n}</th>
+                        <th>SALE</th>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                  {/* Row 2 Sub-Headers + OP. METER */}
+                  <tr>
+                    <th className="sticky-col"></th>
+                    <th>STOCK</th>
+                    <th>STOCK</th>
+                    <th>STOCK</th>
+                    <th>SALE</th>
+                    <th>STOCK</th>
+                    <th>STOCK</th>
+                    <th>(+/-)</th>
+                    <th>SALE</th>
+                    <th>---------</th>
+                    <th>SALE</th>
+                    {product.tankConfigs.map((t) => (
+                      <React.Fragment key={t.id}>
+                        <th className="bg-emerald-50">{t.dipLabel}</th>
+                        <th className="bg-emerald-50">{t.stockLabel}</th>
+                      </React.Fragment>
+                    ))}
+                    <th className="bg-amber-50 text-amber-900">OP. METER</th>
+                    {product.openingMeters.map((m, i) => (
+                      <React.Fragment key={i}>
+                        <th className="bg-amber-50 text-right font-mono">{fmtInt(m)}</th>
+                        <th className="bg-amber-50 text-slate-400">---------</th>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr
+                      key={r.day}
+                      onClick={() => openDayModal(r.day)}
+                      title={
+                        r.hasEntry
+                          ? r.day === lastEnteredDay
+                            ? `Click to edit Day ${r.day} (Last Entry)`
+                            : `Locked — only Day ${lastEnteredDay} can be edited`
+                          : r.day === nextAllowedDay
+                          ? `Click to enter Day ${r.day}`
+                          : `Enter Day ${nextAllowedDay} first`
+                      }
+                      className={`transition ${
+                        r.hasEntry
+                          ? r.day === lastEnteredDay
+                            ? 'bg-white hover:bg-blue-50/80 cursor-pointer'
+                            : 'bg-white hover:bg-slate-100 cursor-not-allowed'
+                          : r.day === nextAllowedDay
+                          ? 'bg-emerald-50/40 text-slate-600 hover:bg-emerald-100/60 cursor-pointer'
+                          : 'bg-slate-50/60 text-slate-300 cursor-not-allowed'
+                      }`}
+                    >
+                      <td className="sticky-col text-center font-bold text-slate-800">{r.day}</td>
+                      <td className="text-right">{fmtInt(r.openingStock)}</td>
+                      <td className="text-right font-bold text-blue-700">{r.receipt > 0 ? fmtInt(r.receipt) : '-'}</td>
+                      <td className="text-right font-semibold">{fmtInt(r.totalStock)}</td>
+                      <td className="text-right font-bold text-emerald-700">{fmtInt(r.actualSale)}</td>
+                      <td className="text-right font-semibold">{fmtInt(r.closingStock)}</td>
+                      <td className="text-right">{fmtInt(r.dipStock)}</td>
+                      <td className={`text-right font-bold ${r.variation < 0 ? 'text-rose-600' : r.variation > 0 ? 'text-emerald-600' : ''}`}>
+                        {fmtInt(r.variation)}
+                      </td>
+                      <td className="text-right">{fmtInt(r.meterSale)}</td>
+                      <td className="text-right">{r.testing > 0 ? fmtInt(r.testing) : '-'}</td>
+                      <td className="text-right font-bold text-emerald-700">{fmtInt(r.actualSale)}</td>
+                      {r.tanks.map((t, idx) => (
+                        <React.Fragment key={idx}>
+                          <td className="text-right">{t.dip !== '' ? t.dip : ''}</td>
+                          <td className="text-right">{t.stock > 0 ? fmtInt(t.stock) : ''}</td>
+                        </React.Fragment>
+                      ))}
+                      <td className="text-center font-bold bg-slate-100 text-slate-800">{r.day}</td>
+                      {product.nozzleNames.map((_, i) => (
+                        <React.Fragment key={i}>
+                          <td className="text-right">{r.meters ? fmtInt(r.meters[i]) : ''}</td>
+                          <td className={`text-right font-bold ${r.nozzleSales[i] > 0 ? 'text-slate-900' : 'text-slate-400'}`}>
+                            {r.nozzleSales[i] > 0 ? fmtInt(r.nozzleSales[i]) : '-'}
+                          </td>
+                        </React.Fragment>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* EXACT EXCEL BOTTOM SUMMARY BLOCK */}
+            <div className="bg-white border border-slate-300 rounded-lg shadow-sm overflow-x-auto max-w-xl">
+              <table className="excel-table w-full text-xs font-mono">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>OP. STOCK</th>
+                    <th>RECEIPT</th>
+                    <th>TOTAL</th>
+                    <th>TOTAL SALE</th>
+                    <th>CL. STOCK</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="font-extrabold text-slate-900">
+                    <td className="font-sans font-extrabold bg-slate-50">TOTAL</td>
+                    <td className="text-right">{fmtInt(summary.opStock)}</td>
+                    <td className="text-right text-blue-700">{fmtInt(summary.totalReceipt)}</td>
+                    <td className="text-right">{fmtInt(summary.grandTotalStock)}</td>
+                    <td className="text-right text-emerald-700">{fmtInt(summary.totalSale)}</td>
+                    <td className="text-right">{fmtInt(summary.finalClosingStock)}</td>
+                  </tr>
+                  <tr className="font-bold bg-amber-50/70">
+                    <td colSpan={3} className="font-sans text-right">{product.lossLabel}</td>
+                    <td className="text-right">{(product.lossRate * 100).toFixed(2)}%</td>
+                    <td className="text-right text-rose-700">{fmtInt(summary.handlingLoss)}</td>
+                    <td></td>
+                  </tr>
+                  <tr className="font-extrabold bg-slate-900 text-white">
+                    <td colSpan={4} className="font-sans text-right">ACTUAL CLOSING BALANCE</td>
+                    <td className="text-right text-emerald-300">{fmtInt(summary.actualClosingBalance)}</td>
+                    <td></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </main>
+
+          {/* DAY ENTRY / EDIT MODAL */}
+          {editDay !== null && (
+            <DayModal
+              day={editDay}
+              product={product}
+              rows={rows}
+              onClose={() => setEditDay(null)}
+              onSave={handleSaveDay}
+              onDelete={handleDeleteDay}
+            />
+          )}
+
+          {/* OPENING STOCK & METERS MODAL */}
+          {openingModal && (
+            <OpeningModal
+              product={product}
+              onClose={() => setOpeningModal(false)}
+              onSave={handleSaveOpening}
+            />
+          )}
+
+          {/* NEXT MONTH ROLLOVER MODAL (CARRIES ACTUAL CLOSING BALANCE) */}
+          {rolloverModal && (
+            <RolloverModal
+              monthIndex={monthIndex}
+              year={year}
+              dieselSummary={buildExcelRows(currentSheet.diesel, maxDays).summary}
+              petrolSummary={buildExcelRows(currentSheet.petrol, maxDays).summary}
+              onClose={() => setRolloverModal(false)}
+              onConfirm={handleRolloverNextMonth}
+            />
+          )}
+        </div>
+      );
+    }
+
+    function DayModal({ day, product, rows, onClose, onSave, onDelete }) {
+      const row = rows.find((r) => r.day === day);
+      const prevRow = day > 1 ? rows.find((r) => r.day === day - 1) : null;
+      const prevMeters = prevRow?.meters || product.openingMeters;
+      const prevBookClosing = prevRow ? prevRow.closingStock : Number(product.openingStock) || 0;
+      const priorCumulativeSale = useMemo(
+        () => rows.filter((r) => r.day < day).reduce((s, r) => s + (Number(r.actualSale) || 0), 0),
+        [rows, day]
+      );
+
+      const [receipt, setReceipt] = useState(row?.hasEntry ? String(row.receipt) : '0');
+      const [testing, setTesting] = useState(row?.hasEntry ? String(row.testing) : '0');
+      const [meters, setMeters] = useState(
+        row?.meters ? row.meters.map(String) : prevMeters.map(String)
+      );
+      const [tanks, setTanks] = useState(
+        row?.hasEntry
+          ? row.tanks.map((t) => ({ dip: String(t.dip ?? ''), stock: String(t.stock ?? '') }))
+          : product.tankConfigs.map(() => ({ dip: '', stock: '' }))
+      );
+      const [meterError, setMeterError] = useState('');
+      const [stockError, setStockError] = useState('');
+
+      const receiptRef = useRef(null);
+      const testingRef = useRef(null);
+      const meterRefs = useRef([]);
+      const dipRefs = useRef([]);
+      const stockRefs = useRef([]);
+
+      useEffect(() => {
+        setTimeout(() => {
+          if (meterRefs.current[0]) {
+            meterRefs.current[0].focus();
+            meterRefs.current[0].select();
+          }
+        }, 40);
+      }, [day]);
+
+      const preventScroll = (e) => e.currentTarget.blur();
+
+      const focusEl = (el) => {
+        if (!el) return;
+        el.focus();
+        if (typeof el.select === 'function') el.select();
+      };
+
+      const handleEnterNext = (e, getNextEl) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const nextEl = typeof getNextEl === 'function' ? getNextEl() : getNextEl;
+          if (nextEl) {
+            focusEl(nextEl);
+          } else {
+            handleSubmit(e);
+          }
+        }
+      };
+
+      const live = useMemo(() => {
+        let meterSale = 0;
+        const nozzleDiffs = product.nozzleNames.map((_, i) => {
+          const prev = Number(prevMeters[i]) || 0;
+          const curr = meters[i] === '' ? prev : Number(meters[i]) || 0;
+          const diff = curr - prev;
+          meterSale += diff;
+          return diff;
+        });
+        const recNum = Number(receipt) || 0;
+        const testNum = Number(testing) || 0;
+        const actualSale = meterSale - testNum;
+        const totalAvailable = prevBookClosing + recNum;
+        const exceedsStock = actualSale > totalAvailable;
+        const bookClosing = Math.max(0, totalAvailable - actualSale);
+        const dipStock = tanks.reduce((s, t) => s + (Number(t.stock) || 0), 0);
+        const variation = dipStock > 0 ? dipStock - bookClosing : 0;
+        const mtdSale = priorCumulativeSale + actualSale;
+        const allowableLoss = Math.max(0, mtdSale * (Number(product.lossRate) || 0));
+        const isWithinLimit = dipStock === 0 || variation >= -allowableLoss;
+        return { nozzleDiffs, meterSale, actualSale, totalAvailable, exceedsStock, bookClosing, dipStock, variation, allowableLoss, isWithinLimit };
+      }, [meters, receipt, testing, tanks, prevMeters, prevBookClosing, priorCumulativeSale, product]);
+
+      const handleSubmit = (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        for (let i = 0; i < product.nozzleNames.length; i++) {
+          const raw = String(meters[i] ?? '').trim();
+          const prevVal = Number(prevMeters[i]) || 0;
+          if (raw === '' || Number.isNaN(Number(raw))) {
+            setMeterError(`Please enter a closing reading for ${product.nozzleNames[i]}.`);
+            if (meterRefs.current[i]) focusEl(meterRefs.current[i]);
+            return;
+          }
+          if (Number(raw) < prevVal) {
+            setMeterError(`${product.nozzleNames[i]} closing reading cannot be less than previous (${fmtInt(prevVal)}).`);
+            if (meterRefs.current[i]) focusEl(meterRefs.current[i]);
+            return;
+          }
+        }
+        setMeterError('');
+        if (live.exceedsStock) {
+          setStockError(`Actual sale (${fmtInt(live.actualSale)} L) cannot exceed total available stock (${fmtInt(live.totalAvailable)} L). Add receipt or check meters/testing.`);
+          return;
+        }
+        setStockError('');
+        onSave({
+          day,
+          receipt: Number(receipt) || 0,
+          testing: Number(testing) || 0,
+          meters: meters.map((m) => Number(m)),
+          tanks: tanks.map((t) => ({ dip: t.dip === '' ? '' : Number(t.dip), stock: Number(t.stock) || 0 }))
+        });
+      };
+
+      const lossPctLabel = (product.lossRate * 100).toFixed(2);
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-5">
+          <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-300 max-w-4xl w-full max-h-[94vh] overflow-y-auto p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900">{product.name} — Day {day}</h2>
+                <p className="text-xs text-slate-500">
+                  Opening Stock: <strong className="font-mono text-slate-800">{fmtInt(prevBookClosing)} L</strong> • Press <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono text-[10px]">Enter</kbd> to jump to next field
+                </p>
+              </div>
+              <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">Close</button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="text-xs font-bold text-slate-600">Receipt Stock (L)</label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[5000, 10000, 15000, 20000].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setReceipt(String(val))}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition cursor-pointer ${
+                          Number(receipt) === val
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        {val / 1000}KL
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  ref={receiptRef}
+                  type="number"
+                  step="any"
+                  onWheel={preventScroll}
+                  value={receipt}
+                  onChange={(e) => setReceipt(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  onKeyDown={(e) => handleEnterNext(e, () => testingRef.current)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="text-xs font-bold text-slate-600">Testing (L)</label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[0, 10, 20, 30, 40, 50].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setTesting(String(val))}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition cursor-pointer ${
+                          Number(testing) === val
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        {val}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  ref={testingRef}
+                  type="number"
+                  step="any"
+                  onWheel={preventScroll}
+                  value={testing}
+                  onChange={(e) => setTesting(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[0])}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Closing Nozzle Meters</h3>
+                <span className="text-[11px] font-semibold text-slate-400">Prefilled from previous day • Required</span>
+              </div>
+              {meterError && (
+                <div className="mb-2.5 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                  {meterError}
+                </div>
+              )}
+              {stockError && (
+                <div className="mb-2.5 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                  {stockError}
+                </div>
+              )}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {product.nozzleNames.map((n, i) => {
+                  const diff = live.nozzleDiffs[i] || 0;
+                  return (
+                    <div key={n} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-slate-700">{n}</span>
+                        <span className={`font-mono ${diff > 0 ? 'text-emerald-700' : diff < 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                          {diff > 0 ? `+${fmtInt(diff)}` : fmtInt(diff)}
+                        </span>
+                      </div>
+                      <input
+                        ref={(el) => (meterRefs.current[i] = el)}
+                        type="number"
+                        step="any"
+                        required
+                        onWheel={preventScroll}
+                        value={meters[i]}
+                        onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); setMeterError(''); }}
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[i + 1] || dipRefs.current[0] || null)}
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold text-right focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Tank Dip &amp; Stock</h3>
+              <div className="grid sm:grid-cols-2 gap-4">
+                {product.tankConfigs.map((t, i) => (
+                  <div key={t.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-3">
+                    <div className="col-span-2 text-xs font-extrabold text-slate-800">{t.dipLabel} Tank</div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">Dip (cm)</label>
+                      <input
+                        ref={(el) => (dipRefs.current[i] = el)}
+                        type="number"
+                        step="any"
+                        onWheel={preventScroll}
+                        placeholder="Dip (cm)"
+                        value={tanks[i].dip}
+                        onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], dip: e.target.value }; setTanks(nx); }}
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => handleEnterNext(e, () => stockRefs.current[i])}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">Dip Qty / Stock (L)</label>
+                      <input
+                        ref={(el) => (stockRefs.current[i] = el)}
+                        type="number"
+                        step="any"
+                        onWheel={preventScroll}
+                        placeholder="Stock (L)"
+                        value={tanks[i].stock}
+                        onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], stock: e.target.value }; setTanks(nx); }}
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => handleEnterNext(e, () => dipRefs.current[i + 1] || null)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* LIVE CALCULATION & 0.20% / 0.75% VARIATION BAR */}
+            <div className="p-3.5 rounded-xl bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-6 gap-3 font-mono tabular-nums">
+              <div>
+                <div className="text-[10px] font-sans uppercase text-slate-400">Meter Sale</div>
+                <div className="text-sm font-extrabold">{fmtInt(live.meterSale)} L</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-sans uppercase text-slate-400">Net Sale</div>
+                <div className="text-sm font-extrabold text-emerald-400">{fmtInt(live.actualSale)} L</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-sans uppercase text-slate-400">Book Closing</div>
+                <div className={`text-sm font-extrabold ${live.exceedsStock ? 'text-rose-400' : ''}`}>{fmtInt(live.bookClosing)} L</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-sans uppercase text-slate-400">Dip Stock</div>
+                <div className="text-sm font-extrabold text-blue-300">{fmtInt(live.dipStock)} L</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-sans uppercase text-slate-400">Variation</div>
+                <div className={`text-sm font-extrabold ${live.variation >= 0 ? 'text-emerald-400' : live.isWithinLimit ? 'text-amber-300' : 'text-rose-400'}`}>
+                  {live.variation > 0 ? `+${fmtInt(live.variation)}` : fmtInt(live.variation)} L
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-sans uppercase text-slate-400">Limit ({lossPctLabel}%)</div>
+                <div className={`text-sm font-extrabold ${live.isWithinLimit ? 'text-amber-200' : 'text-rose-400'}`}>
+                  -{live.allowableLoss.toFixed(1)} L
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+              {row?.hasEntry ? (
+                <button type="button" onClick={() => onDelete(day)} className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer">
+                  Clear Day {day}
+                </button>
+              ) : <span />}
+              <div className="flex gap-2">
+                <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
+                <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">Save Day {day}</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      );
+    }
+
+    function OpeningModal({ product, onClose, onSave }) {
+      const [stock, setStock] = useState(String(product.openingStock || 0));
+      const [meters, setMeters] = useState(product.openingMeters.map(String));
+      const preventScroll = (e) => e.currentTarget.blur();
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-300 max-w-2xl w-full p-6 space-y-4 shadow-xl">
+            <h2 className="text-base font-extrabold">{product.name} — Opening Stock &amp; OP. METER</h2>
+            <div>
+              <label className="text-xs font-bold text-slate-600 block mb-1">Opening Stock (L)</label>
+              <input type="number" step="any" onWheel={preventScroll} value={stock} onChange={(e) => setStock(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold" />
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {product.nozzleNames.map((n, i) => (
+                <div key={n}>
+                  <label className="text-[10px] font-bold text-slate-500 block mb-0.5">{n}</label>
+                  <input type="number" step="any" onWheel={preventScroll} value={meters[i]} onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); }} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button>
+              <button onClick={() => onSave(stock, meters)} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer">Save Opening</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function RolloverModal({ monthIndex, year, dieselSummary, petrolSummary, onClose, onConfirm }) {
+      const nextMonthIndex = (monthIndex + 1) % 12;
+      const nextYear = monthIndex === 11 ? year + 1 : year;
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-300 max-w-lg w-full p-6 space-y-4 shadow-xl">
+            <h2 className="text-base font-extrabold text-slate-900">Start Next Month — {MONTH_NAMES[nextMonthIndex]} {nextYear}</h2>
+            <p className="text-xs text-slate-600">
+              Opening stock for the new month will be set to each fuel&apos;s <strong>Actual Closing Balance</strong> (after handling/evaporation loss), and closing nozzle meters will carry forward.
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3 font-mono text-xs">
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+                <div className="font-sans font-extrabold text-emerald-900">DIESEL</div>
+                <div>Cl. Stock: {fmtInt(dieselSummary.finalClosingStock)} L</div>
+                <div className="text-rose-700">Loss: -{fmtInt(dieselSummary.handlingLoss)} L</div>
+                <div className="font-extrabold text-emerald-950">Next Opening: {fmtInt(dieselSummary.actualClosingBalance)} L</div>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1">
+                <div className="font-sans font-extrabold text-blue-900">PETROL</div>
+                <div>Cl. Stock: {fmtInt(petrolSummary.finalClosingStock)} L</div>
+                <div className="text-rose-700">Loss: -{fmtInt(petrolSummary.handlingLoss)} L</div>
+                <div className="font-extrabold text-blue-950">Next Opening: {fmtInt(petrolSummary.actualClosingBalance)} L</div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button>
+              <button type="button" onClick={() => onConfirm(nextMonthIndex, nextYear)} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">
+                Roll Over to {MONTH_NAMES[nextMonthIndex]} {nextYear}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
