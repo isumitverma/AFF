@@ -505,7 +505,7 @@
       </div>
       <div class="p-5 space-y-3 text-sm text-slate-700">
         <p class="text-xs text-slate-500">
-          This preview environment did not inject <code class="bg-slate-100 px-1 py-0.5 rounded">__firebase_config</code>. Paste your Firebase Web App config JSON (or JS object) below to enable live cloud sync across devices, or clear it to use session-only memory.
+          Uses your host's Firebase config automatically when deployed. If testing standalone, paste your Firebase config JSON below.
         </p>
         <textarea id="cloudConfigTextarea" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
           class="w-full font-mono text-xs p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500"></textarea>
@@ -529,44 +529,36 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     /*************************************************************************
      * CNG DSR & PURCHASE RECONCILER — Ajanta Fill N Fly (152706)
      * Cloud-Synced Real-Time Register
      *************************************************************************/
-    const appId = (typeof globalThis !== 'undefined' && globalThis.__app_id) ? globalThis.__app_id : 'default-app-id';
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
+      authDomain: "aff-dsr.firebaseapp.com",
+      projectId: "aff-dsr",
+      storageBucket: "aff-dsr.firebasestorage.app",
+      messagingSenderId: "498254241727",
+      appId: "1:498254241727:web:5206ca6b21907096f30b0a"
+    };
     function resolveInjectedFirebaseConfig() {
-      const candidates = [
-        (typeof globalThis !== 'undefined' && globalThis.__firebase_config) ? globalThis.__firebase_config : null,
-        window.__firebase_config,
-        window.firebaseConfig
-      ];
-      for (const raw of candidates) {
-        if (!raw) continue;
-        try {
-          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
-        } catch (e) {
-          console.warn('Invalid injected firebase config:', e);
-        }
-      }
-      // Optional URL query/hash config support (?fbConfig=... or #fbConfig=...)
+      const raw = typeof __firebase_config !== 'undefined'
+        ? __firebase_config
+        : (window.__firebase_config || window.firebaseConfig || null);
+      if (!raw) return DEFAULT_FIREBASE_CONFIG;
       try {
-        const searchParams = new URLSearchParams(window.location.search);
-        let qCfg = searchParams.get('fbConfig');
-        if (!qCfg && window.location.hash) {
-          const hashMatch = window.location.hash.match(/fbConfig=([^&]+)/);
-          if (hashMatch) qCfg = hashMatch[1];
-        }
-        if (qCfg) {
-          const decoded = atob(decodeURIComponent(qCfg));
-          const parsed = JSON.parse(decoded);
-          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
-        }
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return (parsed && parsed.apiKey && parsed.projectId) ? parsed : DEFAULT_FIREBASE_CONFIG;
       } catch (e) {
-        console.warn('Invalid URL fbConfig:', e);
+        console.warn('Invalid injected firebase config:', e);
+        return DEFAULT_FIREBASE_CONFIG;
       }
-      return null;
     }
     let firebaseConfig = resolveInjectedFirebaseConfig();
     const DEFAULT_MONTH = '2026-12';
@@ -913,19 +905,11 @@
 
     /* -------------------- Cloud Persistence -------------------- */
     function getMonthsCollectionRef() {
-      const sdk = firebaseSdk;
-      if (!sdk || !sdk.collection) {
-        throw new Error('Firebase Firestore SDK not initialized');
-      }
-      return sdk.collection(db, 'artifacts', appId, 'public', 'data', 'cng_months');
+      return collection(db, 'artifacts', appId, 'public', 'data', 'cng_months');
     }
 
     function getMonthDocRef(ym) {
-      const sdk = firebaseSdk;
-      if (!sdk || !sdk.doc) {
-        throw new Error('Firebase Firestore SDK not initialized');
-      }
-      return sdk.doc(db, 'artifacts', appId, 'public', 'data', 'cng_months', ym);
+      return doc(db, 'artifacts', appId, 'public', 'data', 'cng_months', ym);
     }
 
     function serializeMonthPayload(mData) {
@@ -949,13 +933,12 @@
 
       setSyncStatus('saving', 'Saving...');
       try {
-        const sdk = await loadFirebaseSdk();
         await Promise.all(monthsToWrite.map(async ({ ym, serialized }) => {
           const cleanPayload = JSON.parse(serialized);
           cleanPayload.updatedAt = Date.now();
           cleanPayload.updatedBy = currentUser.uid;
           lastSyncedMonthJson[ym] = serialized;
-          await sdk.setDoc(getMonthDocRef(ym), cleanPayload);
+          await setDoc(getMonthDocRef(ym), cleanPayload);
         }));
         setSyncStatus('synced', 'Cloud Synced');
       } catch (err) {
@@ -969,9 +952,8 @@
       if (!currentUser || !db) return;
       setSyncStatus('saving', 'Saving...');
       try {
-        const sdk = await loadFirebaseSdk();
         delete lastSyncedMonthJson[ym];
-        await sdk.deleteDoc(getMonthDocRef(ym));
+        await deleteDoc(getMonthDocRef(ym));
         setSyncStatus('synced', 'Cloud Synced');
       } catch (err) {
         console.error('Cloud delete error:', err);
@@ -981,13 +963,11 @@
     }
 
     async function initCloudAndLoad() {
-      if (!firebaseConfig) {
-        firebaseConfig = resolveInjectedFirebaseConfig();
-      }
+      if (!firebaseConfig) firebaseConfig = resolveInjectedFirebaseConfig();
       if (!firebaseConfig) {
         setSyncStatus('error', 'Session Only');
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'Click "Cloud Config" to connect';
+        if (uidEl) uidEl.textContent = 'Waiting for host cloud config';
         ensureMonth(state.currentMonth);
         renderAll();
         return;
@@ -995,38 +975,28 @@
 
       try {
         setSyncStatus('connecting', 'Connecting...');
-        const sdk = await loadFirebaseSdk();
-        const app = sdk.initializeApp(firebaseConfig);
-        auth = sdk.getAuth(app);
-        db = sdk.getFirestore(app);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
 
-        // Rule 3: Authenticate FIRST before any cloud queries
-        const initialToken = (typeof globalThis !== 'undefined' && globalThis.__initial_auth_token)
-          ? globalThis.__initial_auth_token
-          : null;
-        if (initialToken) {
-          const cred = await sdk.signInWithCustomToken(auth, initialToken);
-          currentUser = cred.user;
-        } else {
-          const cred = await sdk.signInAnonymously(auth);
-          currentUser = cred.user;
-        }
+        const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        const cred = initialToken
+          ? await signInWithCustomToken(auth, initialToken)
+          : await signInAnonymously(auth);
+        currentUser = cred.user;
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
         if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
-
         if (!currentUser) return;
 
-        // Subscribe to real-time updates (Rule 1 & Rule 2: simple collection query, sort in memory)
         if (unsubscribeMonths) unsubscribeMonths();
-        unsubscribeMonths = sdk.onSnapshot(
-          sdk.collection(db, 'artifacts', appId, 'public', 'data', 'cng_months'),
+        unsubscribeMonths = onSnapshot(
+          getMonthsCollectionRef(),
           (snapshot) => {
             if (!currentUser) return;
             const isFirst = !hasLoadedInitialSnapshot;
             hasLoadedInitialSnapshot = true;
 
-            // Avoid interrupting active typing on local-write echo
             if (!isFirst && snapshot.metadata.hasPendingWrites) {
               setSyncStatus('synced', 'Cloud Synced');
               return;
@@ -2429,25 +2399,6 @@
       });
       document.getElementById('closeCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
       document.getElementById('cancelCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
-      document.getElementById('copyCloudLinkBtn')?.addEventListener('click', () => {
-        if (!firebaseConfig) {
-          showToast('Save a valid Firebase config first to generate a link.', 'warning');
-          return;
-        }
-        try {
-          const encoded = encodeURIComponent(btoa(JSON.stringify(firebaseConfig)));
-          const shareUrl = `${window.location.origin}${window.location.pathname}#fbConfig=${encoded}`;
-          const helper = document.createElement('textarea');
-          helper.value = shareUrl;
-          document.body.appendChild(helper);
-          helper.select();
-          document.execCommand('copy');
-          helper.remove();
-          showToast('Cloud link copied to clipboard.');
-        } catch (err) {
-          showToast('Could not copy cloud link.', 'error');
-        }
-      });
       document.getElementById('clearCloudConfigBtn')?.addEventListener('click', () => {
         firebaseConfig = null;
         cloudTextarea.value = '';
