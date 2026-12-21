@@ -530,7 +530,7 @@
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
@@ -975,21 +975,30 @@
 
       try {
         setSyncStatus('connecting', 'Connecting...');
-        const app = initializeApp(firebaseConfig);
+        const appName = 'cng-dsr-cloud';
+        const existingApp = getApps().find(a => a.name === appName);
+        const app = existingApp ? getApp(appName) : initializeApp(firebaseConfig, appName);
         auth = getAuth(app);
         db = getFirestore(app);
 
         const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-        const cred = initialToken
-          ? await signInWithCustomToken(auth, initialToken)
-          : await signInAnonymously(auth);
-        currentUser = cred.user;
+        if (!auth.currentUser) {
+          const cred = initialToken
+            ? await signInWithCustomToken(auth, initialToken)
+            : await signInAnonymously(auth);
+          currentUser = cred.user;
+        } else {
+          currentUser = auth.currentUser;
+        }
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
         if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
         if (!currentUser) return;
 
-        if (unsubscribeMonths) unsubscribeMonths();
+        if (unsubscribeMonths) {
+          unsubscribeMonths();
+          unsubscribeMonths = null;
+        }
         unsubscribeMonths = onSnapshot(
           getMonthsCollectionRef(),
           (snapshot) => {
@@ -1039,14 +1048,16 @@
           },
           (error) => {
             console.error('Cloud listener error:', error);
-            setSyncStatus('error', 'Sync Error');
-            showToast('Real-time cloud sync error. Check permissions or network.', 'error');
+            const code = error?.code || 'sync-error';
+            setSyncStatus('error', `Offline (${code})`);
+            showToast(`Cloud sync blocked: ${code}. Check Firestore rules for aff-dsr.`, 'error');
           }
         );
       } catch (err) {
         console.error('Cloud initialization error:', err);
-        setSyncStatus('error', 'Offline');
-        showToast('Could not connect to cloud storage.', 'error');
+        const code = err?.code || 'auth-error';
+        setSyncStatus('error', `Offline (${code})`);
+        showToast(`Could not connect to Firebase (${code}). Enable Anonymous Auth in aff-dsr.`, 'error');
         ensureMonth(state.currentMonth);
         renderAll();
       }
