@@ -553,7 +553,11 @@
       // Optional URL query/hash config support (?fbConfig=... or #fbConfig=...)
       try {
         const searchParams = new URLSearchParams(window.location.search);
-        const qCfg = searchParams.get('fbConfig');
+        let qCfg = searchParams.get('fbConfig');
+        if (!qCfg && window.location.hash) {
+          const hashMatch = window.location.hash.match(/fbConfig=([^&]+)/);
+          if (hashMatch) qCfg = hashMatch[1];
+        }
         if (qCfg) {
           const decoded = atob(decodeURIComponent(qCfg));
           const parsed = JSON.parse(decoded);
@@ -1451,14 +1455,6 @@
           `;
         }).join('');
 
-        grandSale += daySale;
-        totalJump += dayJump;
-        totalResets += dayResets;
-
-        const badges = [];
-        if (dayResets > 0) badges.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">RESET</span>`);
-        if (dayJump !== 0) badges.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">${dayJump.toFixed(3)}</span>`);
-
         const tr = document.createElement('tr');
         tr.dataset.day = d;
         tr.className = 'hover:bg-slate-50/90 transition-colors';
@@ -1466,13 +1462,10 @@
           <td class="py-1.5 px-3 font-medium text-slate-800 whitespace-nowrap">${formatDayDisplay(ym, d)}</td>
           ${meterCells}
           <td class="py-1.5 px-3 text-right font-bold whitespace-nowrap ${hasAnyReading ? 'text-emerald-700' : 'text-slate-300'}">${hasAnyReading ? fmtQty(daySale) : '-'}</td>
-          <td class="py-1 px-2 text-center whitespace-nowrap">
-            <div class="inline-flex items-center gap-1 justify-center">
-              ${badges.join('')}
-              <button onclick="openMeterDrawer(${d})" class="px-2 py-1 rounded-md text-[11px] font-semibold border transition ${hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">
-                Jump/Reset
-              </button>
-            </div>
+          <td class="py-1.5 px-3 text-center whitespace-nowrap">
+            <button onclick="openMeterDrawer(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">
+              Jump/Reset
+            </button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -2436,6 +2429,25 @@
       });
       document.getElementById('closeCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
       document.getElementById('cancelCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
+      document.getElementById('copyCloudLinkBtn')?.addEventListener('click', () => {
+        if (!firebaseConfig) {
+          showToast('Save a valid Firebase config first to generate a link.', 'warning');
+          return;
+        }
+        try {
+          const encoded = encodeURIComponent(btoa(JSON.stringify(firebaseConfig)));
+          const shareUrl = `${window.location.origin}${window.location.pathname}#fbConfig=${encoded}`;
+          const helper = document.createElement('textarea');
+          helper.value = shareUrl;
+          document.body.appendChild(helper);
+          helper.select();
+          document.execCommand('copy');
+          helper.remove();
+          showToast('Cloud link copied to clipboard.');
+        } catch (err) {
+          showToast('Could not copy cloud link.', 'error');
+        }
+      });
       document.getElementById('clearCloudConfigBtn')?.addEventListener('click', () => {
         firebaseConfig = null;
         cloudTextarea.value = '';
