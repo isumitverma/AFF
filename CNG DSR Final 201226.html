@@ -496,21 +496,15 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     /*************************************************************************
      * CNG DSR & PURCHASE RECONCILER — Ajanta Fill N Fly (152706)
-     * Cloud-Synced Real-Time Register (Connected to aff-dsr)
+     * Cloud-Synced Real-Time Register
      *************************************************************************/
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'aff-cng-dsr';
-    const firebaseConfig = {
-      apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
-      authDomain: "aff-dsr.firebaseapp.com",
-      projectId: "aff-dsr",
-      storageBucket: "aff-dsr.firebasestorage.app",
-      messagingSenderId: "498254241727",
-      appId: "1:498254241727:web:5206ca6b21907096f30b0a"
-    };
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
     const DEFAULT_MONTH = '2026-12';
     const DEFAULT_SALE_RATE = '86.98';
     const DEFAULT_PUR_RATE = '82.00';
@@ -521,7 +515,8 @@
     const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
     let db = null;
-    let isCloudReady = false;
+    let auth = null;
+    let currentUser = null;
     let unsubscribeMonths = null;
     let hasLoadedInitialSnapshot = false;
     const lastSyncedMonthJson = {};
@@ -754,17 +749,24 @@
       const hasPre = m.preResetClose !== '' && m.preResetClose !== null && m.preResetClose !== undefined;
 
       if (isReset) {
-        const seg1 = (hasOpen && hasPre) ? (pre - o) : 0;
-        const seg2 = hasClose ? c : 0;
-        const net = (hasOpen && hasPre && hasClose) ? (seg1 + seg2 - j) : (seg1 + seg2 - j);
-        const warn = (!hasPre || !m.note || m.note.trim() === '');
+        const seg1 = (hasOpen && hasPre) ? Math.max(0, pre - o) : 0;
+        const seg2 = hasClose ? Math.max(0, c) : 0;
+        const rawNet = (seg1 + seg2) - Math.max(0, j);
+        const net = Math.max(0, rawNet);
+        const warn = (!hasPre || !m.note || m.note.trim() === '' || rawNet < 0);
         return { net, seg1, seg2, hasBoth: hasOpen || hasClose || hasPre, warn, isReset: true, j };
       } else {
         const hasBoth = hasOpen && hasClose;
-        const net = hasBoth ? (c - o) - j : 0;
-        const warn = hasBoth && c < o;
+        const rawNet = hasBoth ? (c - o) - Math.max(0, j) : 0;
+        const net = hasBoth ? Math.max(0, rawNet) : 0;
+        const warn = hasBoth && (c < o || rawNet < 0);
         return { net, seg1: 0, seg2: 0, hasBoth, warn, isReset: false, j };
       }
+    }
+
+    function hasNegativeMeterWarning(dayObj) {
+      if (!dayObj || !Array.isArray(dayObj.meters)) return false;
+      return dayObj.meters.some(m => calcMeterSale(m).warn);
     }
 
     function calcDayMetrics(dayObj) {
@@ -841,7 +843,7 @@
     }
 
     async function saveState() {
-      if (!isCloudReady || !db) return;
+      if (!currentUser || !db) return;
       const monthsToWrite = [];
       Object.keys(state.months).forEach(ym => {
         const serialized = serializeMonthPayload(state.months[ym]);
@@ -857,6 +859,7 @@
         await Promise.all(monthsToWrite.map(async ({ ym, serialized }) => {
           const cleanPayload = JSON.parse(serialized);
           cleanPayload.updatedAt = Date.now();
+          cleanPayload.updatedBy = currentUser.uid;
           lastSyncedMonthJson[ym] = serialized;
           await setDoc(getMonthDocRef(ym), cleanPayload);
         }));
@@ -869,7 +872,7 @@
     }
 
     async function deleteMonthFromCloud(ym) {
-      if (!isCloudReady || !db) return;
+      if (!currentUser || !db) return;
       setSyncStatus('saving', 'Saving...');
       try {
         delete lastSyncedMonthJson[ym];
@@ -895,17 +898,29 @@
       try {
         setSyncStatus('connecting', 'Connecting...');
         const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
         db = getFirestore(app);
-        isCloudReady = true;
+
+        // Rule 3: Authenticate FIRST before any cloud queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'aff-dsr (Direct Firestore)';
+        if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
 
-        // Subscribe to real-time updates
+        if (!currentUser) return;
+
+        // Subscribe to real-time updates (Rule 1 & Rule 2: simple collection query, sort in memory)
         if (unsubscribeMonths) unsubscribeMonths();
         unsubscribeMonths = onSnapshot(
           getMonthsCollectionRef(),
           (snapshot) => {
+            if (!currentUser) return;
             const isFirst = !hasLoadedInitialSnapshot;
             hasLoadedInitialSnapshot = true;
 
@@ -1355,7 +1370,15 @@
           const idx = Number(inp.dataset.idx);
           const val = inp.value.replace(/[^0-9.\-]/g, '').trim();
           if (val !== inp.value) inp.value = val;
+          const prevClose = mData.days[d].meters[idx].close;
           mData.days[d].meters[idx].close = val;
+          const meterResult = calcMeterSale(mData.days[d].meters[idx]);
+          if (meterResult.warn && !mData.days[d].meters[idx].isReset) {
+            showToast(`Negative sale blocked on ${formatDayDisplay(ym, d)} M${idx + 1}: Closing cannot be less than Opening without Reset.`, 'error');
+            mData.days[d].meters[idx].close = prevClose;
+            renderMetersModule(ym);
+            return;
+          }
           cascadeOpeningsFrom(ym, d);
           saveState();
           renderKPIs(ym);
@@ -1487,6 +1510,7 @@
         showToast('Cannot delete the only remaining month.', 'warning');
         return;
       }
+      // Simple inline confirmation via modal is avoided to keep UX crisp; reset or remove directly with notice
       delete state.months[ym];
       if (state.currentMonth === ym) {
         state.currentMonth = Object.keys(state.months).sort().reverse()[0];
@@ -2180,27 +2204,45 @@
       });
 
       // Drawer Buttons
+      const guardDrawerBeforeSave = (day) => {
+        if (!day) return true;
+        const dayObj = state.months[state.currentMonth]?.days?.[day];
+        if (dayObj && hasNegativeMeterWarning(dayObj)) {
+          showToast('Negative sales are not allowed. Check Closing ≥ Opening, fill Reset details/remarks, and ensure Jump does not exceed sale.', 'error');
+          openMeterDrawer(day);
+          return false;
+        }
+        return true;
+      };
+
       document.getElementById('closeDrawerBtn').addEventListener('click', () => {
-        if (state.activeDrawerDay) cascadeOpeningsFrom(state.currentMonth, state.activeDrawerDay);
+        const day = state.activeDrawerDay;
+        if (day && !guardDrawerBeforeSave(day)) return;
+        if (day) cascadeOpeningsFrom(state.currentMonth, day);
         saveState();
         renderAll();
         closeMeterDrawer();
       });
       document.getElementById('meterDrawerBackdrop').addEventListener('click', () => {
-        if (state.activeDrawerDay) cascadeOpeningsFrom(state.currentMonth, state.activeDrawerDay);
+        const day = state.activeDrawerDay;
+        if (day && !guardDrawerBeforeSave(day)) return;
+        if (day) cascadeOpeningsFrom(state.currentMonth, day);
         saveState();
         renderAll();
         closeMeterDrawer();
       });
       document.getElementById('drawerSaveBtn').addEventListener('click', () => {
-        if (state.activeDrawerDay) cascadeOpeningsFrom(state.currentMonth, state.activeDrawerDay);
+        const day = state.activeDrawerDay;
+        if (day && !guardDrawerBeforeSave(day)) return;
+        if (day) cascadeOpeningsFrom(state.currentMonth, day);
         saveState();
         renderAll();
         closeMeterDrawer();
-        showToast(`Saved Day ${state.activeDrawerDay || ''} readings.`);
+        showToast(`Saved Day ${day || ''} readings.`);
       });
       document.getElementById('drawerSaveNextBtn').addEventListener('click', () => {
         const curr = state.activeDrawerDay;
+        if (curr && !guardDrawerBeforeSave(curr)) return;
         if (curr) cascadeOpeningsFrom(state.currentMonth, curr);
         saveState();
         renderAll();
@@ -2214,6 +2256,7 @@
       });
       document.getElementById('drawerPrevDayBtn').addEventListener('click', () => {
         const curr = state.activeDrawerDay;
+        if (curr && !guardDrawerBeforeSave(curr)) return;
         if (curr) cascadeOpeningsFrom(state.currentMonth, curr);
         saveState();
         renderAll();
