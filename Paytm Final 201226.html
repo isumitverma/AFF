@@ -1329,9 +1329,9 @@
       // =========================================================================
       const unassignedRows = useMemo(() => {
         return rows
-          .filter(r => r.dispId === 'UNASSIGNED' || r.isPaytmPos)
+          .filter(r => !rowAssignmentMap[r.id] && (r.dispId === 'UNASSIGNED' || r.isPaytmPos))
           .sort((a, b) => b.sortVal.localeCompare(a.sortVal) || b.id.localeCompare(a.id));
-      }, [rows]);
+      }, [rows, rowAssignmentMap]);
 
       const paytmPosStats = useMemo(() => {
         const list = unassignedRows.filter(r => r.isPaytmPos);
