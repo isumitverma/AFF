@@ -30,16 +30,12 @@
   <!-- Firebase Modular SDK Bridge (v11.6.1) -->
   <script type="module">
     import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, collection, doc, setDoc, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     window.__FIREBASE_SDK__ = {
       initializeApp,
       getApps,
       deleteApp,
-      getAuth,
-      signInAnonymously,
-      signInWithCustomToken,
       getFirestore,
       collection,
       doc,
@@ -94,13 +90,17 @@
     const { useState, useMemo, useEffect, useRef, useCallback } = React;
 
     // =========================================================================
-    // 0. OPTIONAL SELF-HOSTING FIREBASE CONFIG
+    // 0. FIREBASE CONFIG (aff-dsr Direct Firestore Sync)
     // =========================================================================
-    // Leave null to automatically use the built-in environment cloud config,
-    // or paste your own Firebase web app config object here when self-hosting
-    // on Netlify / GitHub Pages. You can also configure this in the Cloud Sync modal.
-    const CUSTOM_FIREBASE_CONFIG = null;
-    const DEFAULT_CUSTOM_STATION_ID = 'main-station';
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
+      authDomain: "aff-dsr.firebaseapp.com",
+      projectId: "aff-dsr",
+      storageBucket: "aff-dsr.firebasestorage.app",
+      messagingSenderId: "498254241727",
+      appId: "1:498254241727:web:5206ca6b21907096f30b0a"
+    };
+    const DEFAULT_CUSTOM_STATION_ID = 'aff-dsr-dsr';
 
     // =========================================================================
     // 1. MULTI-MONTH BLANK INITIAL DSR STRUCTURE
@@ -165,7 +165,6 @@
       };
     }
 
-    // Read saved custom Firebase config (for self-hosting)
     function loadSavedCustomConfig() {
       try {
         const raw = localStorage.getItem(CUSTOM_FB_STORAGE_KEY);
@@ -188,7 +187,6 @@
       return null;
     }
 
-    // Resolve active Firebase connection config (Custom Self-Host vs Canvas Environment)
     function resolveFirebaseConnection() {
       const custom = loadSavedCustomConfig();
       if (custom) {
@@ -199,22 +197,6 @@
           appId: null
         };
       }
-      try {
-        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-          const envConfig = typeof __firebase_config === 'string'
-            ? JSON.parse(__firebase_config)
-            : __firebase_config;
-          const envAppId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'default-app-id';
-          if (envConfig && envConfig.apiKey) {
-            return {
-              mode: 'env',
-              config: envConfig,
-              workspaceId: envAppId,
-              appId: envAppId
-            };
-          }
-        }
-      } catch (e) {}
       return null;
     }
 
@@ -304,7 +286,7 @@
         return createInitialStore();
       });
 
-      const [fuel, setFuel] = useState('diesel'); // diesel | petrol
+      const [fuel, setFuel] = useState('diesel');
       const [editDay, setEditDay] = useState(null);
       const [openingModal, setOpeningModal] = useState(false);
       const [rolloverModal, setRolloverModal] = useState(false);
@@ -312,24 +294,16 @@
       const [toast, setToast] = useState('');
       const restoreRef = useRef(null);
 
-      // Cloud Sync state
       const [sdkReady, setSdkReady] = useState(Boolean(window.__FIREBASE_SDK__));
       const [cloudConfigVersion, setCloudConfigVersion] = useState(0);
-      const [syncStatus, setSyncStatus] = useState('connecting'); // connecting | synced | syncing | offline
+      const [syncStatus, setSyncStatus] = useState('connecting');
       const [syncError, setSyncError] = useState('');
       const [lastSyncedAt, setLastSyncedAt] = useState(null);
       const [syncedMonthCount, setSyncedMonthCount] = useState(0);
       const [cloudMeta, setCloudMeta] = useState({ mode: 'none', workspaceId: '', userId: '' });
 
-      const cloudRef = useRef({
-        db: null,
-        user: null,
-        mode: 'none',
-        workspaceId: '',
-        appId: null
-      });
+      const cloudRef = useRef({ db: null, user: null, mode: 'none', workspaceId: '', appId: null });
 
-      // Wait for ES module Firebase SDK to attach to window
       useEffect(() => {
         if (window.__FIREBASE_SDK__) {
           setSdkReady(true);
@@ -340,7 +314,6 @@
         return () => window.removeEventListener('firebase-sdk-ready', onReady);
       }, []);
 
-      // Always keep local cache updated for offline resilience
       useEffect(() => {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) {}
       }, [store]);
@@ -350,7 +323,6 @@
         setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
       }, []);
 
-      // Build Firestore collection / doc references respecting strict path rules
       const getSheetsCollectionRef = useCallback((sdk, db, mode, workspaceId, appId) => {
         if (mode === 'env') {
           return sdk.collection(db, 'artifacts', appId || 'default-app-id', 'public', 'data', 'dsr_sheets');
@@ -365,7 +337,6 @@
         return sdk.doc(db, 'stations', workspaceId || DEFAULT_CUSTOM_STATION_ID, 'dsr_sheets', monthKey);
       }, []);
 
-      // Write a single month sheet to Firestore (called ONLY on explicit user mutations)
       const saveSheetToCloud = useCallback(async (monthKey, sheetData, silent = false) => {
         const sdk = window.__FIREBASE_SDK__;
         const { db, user, mode, workspaceId, appId } = cloudRef.current;
@@ -395,7 +366,6 @@
         }
       }, [getSheetDocRef, notify]);
 
-      // Initialize Firebase Auth + Firestore real-time onSnapshot listener
       useEffect(() => {
         if (!sdkReady) return;
         const sdk = window.__FIREBASE_SDK__;
@@ -416,7 +386,6 @@
 
         (async () => {
           try {
-            // Clean up any existing Firebase app instance before re-initializing (e.g. config switch)
             const existingApps = sdk.getApps();
             for (const existing of existingApps) {
               try { await sdk.deleteApp(existing); } catch (e) {}
@@ -424,39 +393,12 @@
             if (cancelled) return;
 
             const app = sdk.initializeApp(conn.config);
-            const auth = sdk.getAuth(app);
             const db = sdk.getFirestore(app);
+            const user = { uid: 'aff-dsr-direct' };
 
-            // RULE 3: Authenticate FIRST before any Firestore operation
-            let userCred;
-            if (conn.mode === 'env' && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-              try {
-                userCred = await sdk.signInWithCustomToken(auth, __initial_auth_token);
-              } catch (tokenErr) {
-                userCred = await sdk.signInAnonymously(auth);
-              }
-            } else {
-              userCred = await sdk.signInAnonymously(auth);
-            }
+            cloudRef.current = { db, user, mode: conn.mode, workspaceId: conn.workspaceId, appId: conn.appId };
+            setCloudMeta({ mode: conn.mode, workspaceId: conn.workspaceId, userId: user.uid });
 
-            if (cancelled) return;
-            const user = userCred?.user || auth.currentUser;
-            if (!user) throw new Error('Authentication failed.');
-
-            cloudRef.current = {
-              db,
-              user,
-              mode: conn.mode,
-              workspaceId: conn.workspaceId,
-              appId: conn.appId
-            };
-            setCloudMeta({
-              mode: conn.mode,
-              workspaceId: conn.workspaceId,
-              userId: user.uid
-            });
-
-            // Subscribe to all month sheets in real time (no orderBy/where/limit)
             const colRef = getSheetsCollectionRef(sdk, db, conn.mode, conn.workspaceId, conn.appId);
             unsubSnapshot = sdk.onSnapshot(
               colRef,
@@ -482,12 +424,8 @@
                 setSyncStatus('synced');
                 setSyncError('');
 
-                // Merge cloud sheets into local state without wiping unsynced local months
                 if (count > 0) {
-                  setStore((prev) => ({
-                    ...prev,
-                    sheets: { ...prev.sheets, ...cloudSheets }
-                  }));
+                  setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, ...cloudSheets } }));
                 }
               },
               (err) => {
@@ -578,10 +516,7 @@
           : [...p.entries, payload].sort((a, b) => a.day - b.day);
         const updatedSheet = { ...sheet, [fuel]: { ...p, entries: nextEntries } };
 
-        setStore((prev) => ({
-          ...prev,
-          sheets: { ...prev.sheets, [activeKey]: updatedSheet }
-        }));
+        setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, [activeKey]: updatedSheet } }));
         setEditDay(null);
         notify(`Saved Day ${payload.day} (${product.name})`);
         saveSheetToCloud(activeKey, updatedSheet);
@@ -596,10 +531,7 @@
           [fuel]: { ...sheet[fuel], entries: sheet[fuel].entries.filter((e) => e.day !== day) }
         };
 
-        setStore((prev) => ({
-          ...prev,
-          sheets: { ...prev.sheets, [activeKey]: updatedSheet }
-        }));
+        setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, [activeKey]: updatedSheet } }));
         setEditDay(null);
         notify(`Cleared Day ${day}`);
         saveSheetToCloud(activeKey, updatedSheet);
@@ -617,16 +549,12 @@
           }
         };
 
-        setStore((prev) => ({
-          ...prev,
-          sheets: { ...prev.sheets, [activeKey]: updatedSheet }
-        }));
+        setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, [activeKey]: updatedSheet } }));
         setOpeningModal(false);
         notify(`Updated ${product.name} Opening Stock & Meters`);
         saveSheetToCloud(activeKey, updatedSheet);
       };
 
-      // Carry forward Actual Closing Balance (after handling/evaporation loss) into a new month sheet
       const handleRolloverNextMonth = (targetMonthIndex, targetYear) => {
         if (!isMonthCompleteForRollover) {
           setRolloverModal(false);
@@ -651,11 +579,7 @@
           entries: []
         };
 
-        setStore((prev) => ({
-          ...prev,
-          activeKey: nextKey,
-          sheets: { ...prev.sheets, [nextKey]: nextSheet }
-        }));
+        setStore((prev) => ({ ...prev, activeKey: nextKey, sheets: { ...prev.sheets, [nextKey]: nextSheet } }));
         setRolloverModal(false);
         notify(`Rolled over to ${MONTH_NAMES[targetMonthIndex]} ${targetYear} using Actual Closing Balance`);
         saveSheetToCloud(nextKey, nextSheet);
@@ -712,10 +636,7 @@
               const m = p.monthIndex ?? 11;
               const key = getMonthKey(y, m);
               const restoredSheet = { year: y, monthIndex: m, diesel: p.diesel, petrol: p.petrol };
-              setStore((prev) => ({
-                activeKey: key,
-                sheets: { ...prev.sheets, [key]: restoredSheet }
-              }));
+              setStore((prev) => ({ activeKey: key, sheets: { ...prev.sheets, [key]: restoredSheet } }));
               const ok = await saveSheetToCloud(key, restoredSheet, true);
               notify(ok ? 'Restored & synced month to Cloud!' : 'Restored DSR Month Backup!');
             } else {
@@ -730,7 +651,6 @@
         reader.readAsText(file);
       };
 
-      // Manual Cloud Sync actions (from CloudModal)
       const handlePushCurrentMonth = async () => {
         const ok = await saveSheetToCloud(store.activeKey, currentSheet, true);
         notify(ok ? `Pushed ${MONTH_NAMES[monthIndex]} ${year} to Cloud` : 'Cloud not connected — check config');
@@ -752,12 +672,7 @@
           snap.forEach((docSnap) => {
             const data = docSnap.data();
             if (data && data.diesel && data.petrol) {
-              cloudSheets[docSnap.id] = {
-                year: data.year,
-                monthIndex: data.monthIndex,
-                diesel: data.diesel,
-                petrol: data.petrol
-              };
+              cloudSheets[docSnap.id] = { year: data.year, monthIndex: data.monthIndex, diesel: data.diesel, petrol: data.petrol };
               count++;
             }
           });
@@ -797,7 +712,6 @@
         notify('Reset to default Firebase config');
       };
 
-      // Status pill styling
       const statusBadge = useMemo(() => {
         if (syncStatus === 'synced') {
           return {
@@ -822,7 +736,6 @@
 
       return (
         <div className="min-h-screen flex flex-col">
-          {/* Top Bar */}
           <header className="bg-white border-b border-slate-300 sticky top-0 z-30">
             <div className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -841,7 +754,6 @@
                 <select value={year} onChange={(e) => handleSelectMonthYear(monthIndex, Number(e.target.value))} className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold">
                   {[2025, 2026, 2027, 2028].map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>
-                {/* Cloud Sync Status Pill */}
                 <button
                   onClick={() => setCloudModal(true)}
                   title="Open Cloud Sync & Firebase Settings"
@@ -857,7 +769,6 @@
                 </button>
                 <button
                   onClick={handleOpenRollover}
-                  title={isMonthCompleteForRollover ? 'Roll over to next month' : `Complete Day ${maxDays} for both Diesel and Petrol first`}
                   className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
                     isMonthCompleteForRollover
                       ? 'bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-900 cursor-pointer'
@@ -886,12 +797,10 @@
             </div>
           )}
 
-          {/* FULL-WIDTH EXCEL-STYLE SPREADSHEET */}
           <main className="w-full p-3 space-y-4">
             <div className="bg-white border border-slate-300 rounded-lg shadow-sm overflow-x-auto w-full">
               <table className="excel-table w-full text-[11px] font-mono border-collapse">
                 <thead>
-                  {/* Row 1 Headers */}
                   <tr>
                     <th className="sticky-col">DATE</th>
                     <th>OPENING</th>
@@ -918,7 +827,6 @@
                       </React.Fragment>
                     ))}
                   </tr>
-                  {/* Row 2 Sub-Headers + OP. METER */}
                   <tr>
                     <th className="sticky-col"></th>
                     <th>STOCK</th>
@@ -951,15 +859,6 @@
                     <tr
                       key={r.day}
                       onClick={() => openDayModal(r.day)}
-                      title={
-                        r.hasEntry
-                          ? r.day === lastEnteredDay
-                            ? `Click to edit Day ${r.day} (Last Entry)`
-                            : `Locked — only Day ${lastEnteredDay} can be edited`
-                          : r.day === nextAllowedDay
-                          ? `Click to enter Day ${r.day}`
-                          : `Enter Day ${nextAllowedDay} first`
-                      }
                       className={`transition ${
                         r.hasEntry
                           ? r.day === lastEnteredDay
@@ -1004,7 +903,6 @@
               </table>
             </div>
 
-            {/* EXACT EXCEL BOTTOM SUMMARY BLOCK */}
             <div className="bg-white border border-slate-300 rounded-lg shadow-sm overflow-x-auto max-w-xl">
               <table className="excel-table w-full text-xs font-mono">
                 <thead>
@@ -1042,28 +940,12 @@
             </div>
           </main>
 
-          {/* DAY ENTRY / EDIT MODAL */}
           {editDay !== null && (
-            <DayModal
-              day={editDay}
-              product={product}
-              rows={rows}
-              onClose={() => setEditDay(null)}
-              onSave={handleSaveDay}
-              onDelete={handleDeleteDay}
-            />
+            <DayModal day={editDay} product={product} rows={rows} onClose={() => setEditDay(null)} onSave={handleSaveDay} onDelete={handleDeleteDay} />
           )}
-
-          {/* OPENING STOCK & METERS MODAL */}
           {openingModal && (
-            <OpeningModal
-              product={product}
-              onClose={() => setOpeningModal(false)}
-              onSave={handleSaveOpening}
-            />
+            <OpeningModal product={product} onClose={() => setOpeningModal(false)} onSave={handleSaveOpening} />
           )}
-
-          {/* NEXT MONTH ROLLOVER MODAL (CARRIES ACTUAL CLOSING BALANCE) */}
           {rolloverModal && (
             <RolloverModal
               monthIndex={monthIndex}
@@ -1074,8 +956,6 @@
               onConfirm={handleRolloverNextMonth}
             />
           )}
-
-          {/* CLOUD SYNC & SELF-HOST CONFIG MODAL */}
           {cloudModal && (
             <CloudModal
               syncStatus={syncStatus}
@@ -1100,21 +980,12 @@
       const prevRow = day > 1 ? rows.find((r) => r.day === day - 1) : null;
       const prevMeters = prevRow?.meters || product.openingMeters;
       const prevBookClosing = prevRow ? prevRow.closingStock : Number(product.openingStock) || 0;
-      const priorCumulativeSale = useMemo(
-        () => rows.filter((r) => r.day < day).reduce((s, r) => s + (Number(r.actualSale) || 0), 0),
-        [rows, day]
-      );
+      const priorCumulativeSale = useMemo(() => rows.filter((r) => r.day < day).reduce((s, r) => s + (Number(r.actualSale) || 0), 0), [rows, day]);
 
       const [receipt, setReceipt] = useState(row?.hasEntry ? String(row.receipt) : '0');
       const [testing, setTesting] = useState(row?.hasEntry ? String(row.testing) : '0');
-      const [meters, setMeters] = useState(
-        row?.meters ? row.meters.map(String) : prevMeters.map(String)
-      );
-      const [tanks, setTanks] = useState(
-        row?.hasEntry
-          ? row.tanks.map((t) => ({ dip: String(t.dip ?? ''), stock: String(t.stock ?? '') }))
-          : product.tankConfigs.map(() => ({ dip: '', stock: '' }))
-      );
+      const [meters, setMeters] = useState(row?.meters ? row.meters.map(String) : prevMeters.map(String));
+      const [tanks, setTanks] = useState(row?.hasEntry ? row.tanks.map((t) => ({ dip: String(t.dip ?? ''), stock: String(t.stock ?? '') })) : product.tankConfigs.map(() => ({ dip: '', stock: '' })));
       const [meterError, setMeterError] = useState('');
       const [stockError, setStockError] = useState('');
 
@@ -1134,22 +1005,13 @@
       }, [day]);
 
       const preventScroll = (e) => e.currentTarget.blur();
-
-      const focusEl = (el) => {
-        if (!el) return;
-        el.focus();
-        if (typeof el.select === 'function') el.select();
-      };
-
+      const focusEl = (el) => { if (el) { el.focus(); if (typeof el.select === 'function') el.select(); } };
       const handleEnterNext = (e, getNextEl) => {
         if (e.key === 'Enter') {
           e.preventDefault();
           const nextEl = typeof getNextEl === 'function' ? getNextEl() : getNextEl;
-          if (nextEl) {
-            focusEl(nextEl);
-          } else {
-            handleSubmit(e);
-          }
+          if (nextEl) focusEl(nextEl);
+          else handleSubmit(e);
         }
       };
 
@@ -1194,7 +1056,7 @@
         }
         setMeterError('');
         if (live.exceedsStock) {
-          setStockError(`Actual sale (${fmtInt(live.actualSale)} L) cannot exceed total available stock (${fmtInt(live.totalAvailable)} L). Add receipt or check meters/testing.`);
+          setStockError(`Actual sale (${fmtInt(live.actualSale)} L) cannot exceed total available stock (${fmtInt(live.totalAvailable)} L).`);
           return;
         }
         setStockError('');
@@ -1215,203 +1077,49 @@
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900">{product.name} — Day {day}</h2>
-                <p className="text-xs text-slate-500">
-                  Opening Stock: <strong className="font-mono text-slate-800">{fmtInt(prevBookClosing)} L</strong> • Press <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono text-[10px]">Enter</kbd> to jump to next field
-                </p>
+                <p className="text-xs text-slate-500">Opening Stock: <strong className="font-mono text-slate-800">{fmtInt(prevBookClosing)} L</strong></p>
               </div>
               <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">Close</button>
             </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <label className="text-xs font-bold text-slate-600">Receipt Stock (L)</label>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {[5000, 10000, 15000, 20000].map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setReceipt(String(val))}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition cursor-pointer ${
-                          Number(receipt) === val
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                        }`}
-                      >
-                        {val / 1000}KL
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  ref={receiptRef}
-                  type="number"
-                  step="any"
-                  onWheel={preventScroll}
-                  value={receipt}
-                  onChange={(e) => setReceipt(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  onKeyDown={(e) => handleEnterNext(e, () => testingRef.current)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
+                <label className="text-xs font-bold text-slate-600 block mb-1">Receipt Stock (L)</label>
+                <input ref={receiptRef} type="number" step="any" onWheel={preventScroll} value={receipt} onChange={(e) => setReceipt(e.target.value)} onKeyDown={(e) => handleEnterNext(e, () => testingRef.current)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold" />
               </div>
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <label className="text-xs font-bold text-slate-600">Testing (L)</label>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {[0, 10, 20, 30, 40, 50].map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setTesting(String(val))}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition cursor-pointer ${
-                          Number(testing) === val
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                        }`}
-                      >
-                        {val}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  ref={testingRef}
-                  type="number"
-                  step="any"
-                  onWheel={preventScroll}
-                  value={testing}
-                  onChange={(e) => setTesting(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[0])}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold focus:outline-none focus:ring-2 focus:ring-slate-900"
-                />
+                <label className="text-xs font-bold text-slate-600 block mb-1">Testing (L)</label>
+                <input ref={testingRef} type="number" step="any" onWheel={preventScroll} value={testing} onChange={(e) => setTesting(e.target.value)} onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[0])} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold" />
               </div>
             </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Closing Nozzle Meters</h3>
-                <span className="text-[11px] font-semibold text-slate-400">Prefilled from previous day • Required</span>
-              </div>
-              {meterError && (
-                <div className="mb-2.5 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                  {meterError}
+            {meterError && <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{meterError}</div>}
+            {stockError && <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{stockError}</div>}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {product.nozzleNames.map((n, i) => (
+                <div key={n} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1">
+                  <div className="text-[11px] font-bold text-slate-700">{n}</div>
+                  <input ref={(el) => (meterRefs.current[i] = el)} type="number" step="any" required onWheel={preventScroll} value={meters[i]} onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); setMeterError(''); }} onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[i + 1] || dipRefs.current[0] || null)} className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold text-right" />
                 </div>
-              )}
-              {stockError && (
-                <div className="mb-2.5 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                  {stockError}
-                </div>
-              )}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                {product.nozzleNames.map((n, i) => {
-                  const diff = live.nozzleDiffs[i] || 0;
-                  return (
-                    <div key={n} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-slate-700">{n}</span>
-                        <span className={`font-mono ${diff > 0 ? 'text-emerald-700' : diff < 0 ? 'text-rose-600' : 'text-slate-400'}`}>
-                          {diff > 0 ? `+${fmtInt(diff)}` : fmtInt(diff)}
-                        </span>
-                      </div>
-                      <input
-                        ref={(el) => (meterRefs.current[i] = el)}
-                        type="number"
-                        step="any"
-                        required
-                        onWheel={preventScroll}
-                        value={meters[i]}
-                        onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); setMeterError(''); }}
-                        onFocus={(e) => e.target.select()}
-                        onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[i + 1] || dipRefs.current[0] || null)}
-                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold text-right focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+              ))}
             </div>
-
-            <div>
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Tank Dip &amp; Stock</h3>
-              <div className="grid sm:grid-cols-2 gap-4">
-                {product.tankConfigs.map((t, i) => (
-                  <div key={t.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-3">
-                    <div className="col-span-2 text-xs font-extrabold text-slate-800">{t.dipLabel} Tank</div>
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-500 block mb-1">Dip (cm)</label>
-                      <input
-                        ref={(el) => (dipRefs.current[i] = el)}
-                        type="number"
-                        step="any"
-                        onWheel={preventScroll}
-                        placeholder="Dip (cm)"
-                        value={tanks[i].dip}
-                        onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], dip: e.target.value }; setTanks(nx); }}
-                        onFocus={(e) => e.target.select()}
-                        onKeyDown={(e) => handleEnterNext(e, () => stockRefs.current[i])}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-500 block mb-1">Dip Qty / Stock (L)</label>
-                      <input
-                        ref={(el) => (stockRefs.current[i] = el)}
-                        type="number"
-                        step="any"
-                        onWheel={preventScroll}
-                        placeholder="Stock (L)"
-                        value={tanks[i].stock}
-                        onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], stock: e.target.value }; setTanks(nx); }}
-                        onFocus={(e) => e.target.select()}
-                        onKeyDown={(e) => handleEnterNext(e, () => dipRefs.current[i + 1] || null)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold focus:outline-none focus:ring-2 focus:ring-blue-600"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* LIVE CALCULATION & 0.20% / 0.75% VARIATION BAR */}
-            <div className="p-3.5 rounded-xl bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-6 gap-3 font-mono tabular-nums">
-              <div>
-                <div className="text-[10px] font-sans uppercase text-slate-400">Meter Sale</div>
-                <div className="text-sm font-extrabold">{fmtInt(live.meterSale)} L</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-sans uppercase text-slate-400">Net Sale</div>
-                <div className="text-sm font-extrabold text-emerald-400">{fmtInt(live.actualSale)} L</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-sans uppercase text-slate-400">Book Closing</div>
-                <div className={`text-sm font-extrabold ${live.exceedsStock ? 'text-rose-400' : ''}`}>{fmtInt(live.bookClosing)} L</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-sans uppercase text-slate-400">Dip Stock</div>
-                <div className="text-sm font-extrabold text-blue-300">{fmtInt(live.dipStock)} L</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-sans uppercase text-slate-400">Variation</div>
-                <div className={`text-sm font-extrabold ${live.variation >= 0 ? 'text-emerald-400' : live.isWithinLimit ? 'text-amber-300' : 'text-rose-400'}`}>
-                  {live.variation > 0 ? `+${fmtInt(live.variation)}` : fmtInt(live.variation)} L
+            <div className="grid sm:grid-cols-2 gap-4">
+              {product.tankConfigs.map((t, i) => (
+                <div key={t.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-3">
+                  <div className="col-span-2 text-xs font-extrabold text-slate-800">{t.dipLabel} Tank</div>
+                  <input ref={(el) => (dipRefs.current[i] = el)} type="number" step="any" onWheel={preventScroll} placeholder="Dip (cm)" value={tanks[i].dip} onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], dip: e.target.value }; setTanks(nx); }} className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-bold" />
+                  <input ref={(el) => (stockRefs.current[i] = el)} type="number" step="any" onWheel={preventScroll} placeholder="Stock (L)" value={tanks[i].stock} onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], stock: e.target.value }; setTanks(nx); }} className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold" />
                 </div>
-              </div>
-              <div>
-                <div className="text-[10px] font-sans uppercase text-slate-400">Limit ({lossPctLabel}%)</div>
-                <div className={`text-sm font-extrabold ${live.isWithinLimit ? 'text-amber-200' : 'text-rose-400'}`}>
-                  -{live.allowableLoss.toFixed(1)} L
-                </div>
-              </div>
+              ))}
             </div>
-
+            <div className="p-3.5 rounded-xl bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-6 gap-3 font-mono tabular-nums text-xs">
+              <div><div className="text-slate-400">Meter Sale</div><div className="font-extrabold">{fmtInt(live.meterSale)} L</div></div>
+              <div><div className="text-slate-400">Net Sale</div><div className="font-extrabold text-emerald-400">{fmtInt(live.actualSale)} L</div></div>
+              <div><div className="text-slate-400">Book Closing</div><div className="font-extrabold">{fmtInt(live.bookClosing)} L</div></div>
+              <div><div className="text-slate-400">Dip Stock</div><div className="font-extrabold text-blue-300">{fmtInt(live.dipStock)} L</div></div>
+              <div><div className="text-slate-400">Variation</div><div className="font-extrabold">{fmtInt(live.variation)} L</div></div>
+              <div><div className="text-slate-400">Limit ({lossPctLabel}%)</div><div className="font-extrabold">-{live.allowableLoss.toFixed(1)} L</div></div>
+            </div>
             <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-              {row?.hasEntry ? (
-                <button type="button" onClick={() => onDelete(day)} className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer">
-                  Clear Day {day}
-                </button>
-              ) : <span />}
+              {row?.hasEntry ? <button type="button" onClick={() => onDelete(day)} className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer">Clear Day {day}</button> : <span />}
               <div className="flex gap-2">
                 <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
                 <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">Save Day {day}</button>
@@ -1430,10 +1138,7 @@
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-300 max-w-2xl w-full p-6 space-y-4 shadow-xl">
             <h2 className="text-base font-extrabold">{product.name} — Opening Stock &amp; OP. METER</h2>
-            <div>
-              <label className="text-xs font-bold text-slate-600 block mb-1">Opening Stock (L)</label>
-              <input type="number" step="any" onWheel={preventScroll} value={stock} onChange={(e) => setStock(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold" />
-            </div>
+            <input type="number" step="any" onWheel={preventScroll} value={stock} onChange={(e) => setStock(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold" />
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               {product.nozzleNames.map((n, i) => (
                 <div key={n}>
@@ -1458,207 +1163,70 @@
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-300 max-w-lg w-full p-6 space-y-4 shadow-xl">
             <h2 className="text-base font-extrabold text-slate-900">Start Next Month — {MONTH_NAMES[nextMonthIndex]} {nextYear}</h2>
-            <p className="text-xs text-slate-600">
-              Opening stock for the new month will be set to each fuel&apos;s <strong>Actual Closing Balance</strong> (after handling/evaporation loss), and closing nozzle meters will carry forward.
-            </p>
             <div className="grid sm:grid-cols-2 gap-3 font-mono text-xs">
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
                 <div className="font-sans font-extrabold text-emerald-900">DIESEL</div>
-                <div>Cl. Stock: {fmtInt(dieselSummary.finalClosingStock)} L</div>
-                <div className="text-rose-700">Loss: -{fmtInt(dieselSummary.handlingLoss)} L</div>
-                <div className="font-extrabold text-emerald-950">Next Opening: {fmtInt(dieselSummary.actualClosingBalance)} L</div>
+                <div>Next Opening: {fmtInt(dieselSummary.actualClosingBalance)} L</div>
               </div>
               <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1">
                 <div className="font-sans font-extrabold text-blue-900">PETROL</div>
-                <div>Cl. Stock: {fmtInt(petrolSummary.finalClosingStock)} L</div>
-                <div className="text-rose-700">Loss: -{fmtInt(petrolSummary.handlingLoss)} L</div>
-                <div className="font-extrabold text-blue-950">Next Opening: {fmtInt(petrolSummary.actualClosingBalance)} L</div>
+                <div>Next Opening: {fmtInt(petrolSummary.actualClosingBalance)} L</div>
               </div>
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button>
-              <button type="button" onClick={() => onConfirm(nextMonthIndex, nextYear)} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">
-                Roll Over to {MONTH_NAMES[nextMonthIndex]} {nextYear}
-              </button>
+              <button type="button" onClick={() => onConfirm(nextMonthIndex, nextYear)} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">Roll Over</button>
             </div>
           </div>
         </div>
       );
     }
 
-    function CloudModal({
-      syncStatus,
-      syncError,
-      lastSyncedAt,
-      syncedMonthCount,
-      cloudMeta,
-      activeMonthLabel,
-      onClose,
-      onPushCurrent,
-      onPullLatest,
-      onSaveCustomConfig,
-      onResetCustomConfig
-    }) {
+    function CloudModal({ syncStatus, syncError, lastSyncedAt, syncedMonthCount, cloudMeta, activeMonthLabel, onClose, onPushCurrent, onPullLatest, onSaveCustomConfig, onResetCustomConfig }) {
       const savedCustom = useMemo(() => loadSavedCustomConfig(), []);
-      const [showSelfHost, setShowSelfHost] = useState(syncStatus === 'offline' && !cloudMeta.workspaceId);
       const [stationId, setStationId] = useState(savedCustom?.stationId || DEFAULT_CUSTOM_STATION_ID);
-      const [configJson, setConfigJson] = useState(
-        savedCustom?.config ? JSON.stringify(savedCustom.config, null, 2) : ''
-      );
+      const [configJson, setConfigJson] = useState(savedCustom?.config ? JSON.stringify(savedCustom.config, null, 2) : '');
       const [configErr, setConfigErr] = useState('');
-
-      const handleApplyConfig = () => {
-        try {
-          const parsed = JSON.parse(configJson.trim());
-          if (!parsed || !parsed.apiKey || !parsed.projectId) {
-            setConfigErr('Config JSON must include at least "apiKey" and "projectId".');
-            return;
-          }
-          setConfigErr('');
-          onSaveCustomConfig(parsed, stationId);
-        } catch (e) {
-          setConfigErr('Invalid JSON format. Paste the firebaseConfig JSON object.');
-        }
-      };
-
       const isConnected = syncStatus === 'synced' || syncStatus === 'syncing';
 
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-300 max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
+          <div className="bg-white rounded-2xl border border-slate-300 max-w-lg w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">Cloud Sync &amp; Workspace</h2>
-                <p className="text-xs text-slate-500">Real-time multi-device sync with offline local cache</p>
-              </div>
-              <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">Close</button>
+              <h2 className="text-base font-extrabold text-slate-900">Cloud Sync &amp; Workspace</h2>
+              <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold cursor-pointer">Close</button>
             </div>
-
-            {/* Status Summary */}
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-600">Status</span>
-                <span className={`font-extrabold ${isConnected ? 'text-emerald-700' : 'text-rose-600'}`}>
-                  {syncStatus === 'synced' ? 'Connected & Synced' : syncStatus === 'syncing' ? 'Syncing...' : syncStatus === 'connecting' ? 'Connecting...' : 'Offline / Local Only'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-600">Synced Months in Cloud</span>
-                <span className="font-mono font-bold text-slate-900">{syncedMonthCount}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-600">Last Synced</span>
-                <span className="font-mono font-bold text-slate-900">{lastSyncedAt ? fmtTime(lastSyncedAt) : '—'}</span>
-              </div>
-              {cloudMeta.workspaceId && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-600 shrink-0">Workspace / Station ID</span>
-                  <span className="font-mono text-[11px] font-bold text-slate-800 truncate">{cloudMeta.workspaceId}</span>
-                </div>
-              )}
-              {cloudMeta.userId && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-600 shrink-0">Session User ID</span>
-                  <span className="font-mono text-[11px] text-slate-700 truncate">{cloudMeta.userId}</span>
-                </div>
-              )}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+              <div className="flex justify-between"><span className="font-bold text-slate-600">Status</span><span className="font-extrabold text-emerald-700">{syncStatus}</span></div>
+              <div className="flex justify-between"><span className="font-bold text-slate-600">Synced Months</span><span className="font-mono font-bold">{syncedMonthCount}</span></div>
+              <div className="flex justify-between"><span className="font-bold text-slate-600">Station ID</span><span className="font-mono font-bold">{cloudMeta.workspaceId || '—'}</span></div>
+              <div className="flex justify-between"><span className="font-bold text-slate-600">Last Synced</span><span className="font-mono font-bold">{lastSyncedAt ? fmtTime(lastSyncedAt) : '—'}</span></div>
             </div>
-
-            {syncError && (
-              <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-                {syncError}
-              </div>
-            )}
-
-            {/* Manual Sync Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={!isConnected}
-                onClick={onPushCurrent}
-                className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition ${
-                  isConnected
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600 cursor-pointer'
-                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                }`}
-              >
-                Push {activeMonthLabel} to Cloud
-              </button>
-              <button
-                type="button"
-                disabled={!isConnected}
-                onClick={onPullLatest}
-                className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition ${
-                  isConnected
-                    ? 'bg-blue-50 hover:bg-blue-100 text-blue-900 border-blue-300 cursor-pointer'
-                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                }`}
-              >
-                Pull Latest from Cloud
-              </button>
+            {syncError && <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">{syncError}</div>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={!isConnected} onClick={onPushCurrent} className="px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white disabled:bg-slate-200 cursor-pointer">Push {activeMonthLabel}</button>
+              <button type="button" disabled={!isConnected} onClick={onPullLatest} className="px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-blue-50 text-blue-900 border border-blue-300 disabled:bg-slate-100 cursor-pointer">Pull Latest</button>
             </div>
-
-            {/* Collapsible Self-Host Firebase Config */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowSelfHost((v) => !v)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-extrabold text-slate-800 cursor-pointer"
-              >
-                <span>Self-Host Firebase Config (Netlify / GitHub)</span>
-                <span className="font-mono text-slate-500">{showSelfHost ? '▲' : '▼'}</span>
-              </button>
-              {showSelfHost && (
-                <div className="p-3.5 space-y-3 border-t border-slate-200 bg-white">
-                  <p className="text-[11px] text-slate-600">
-                    If you download and host this HTML file yourself, paste your Firebase web app config JSON below. It is saved locally in this browser.
-                  </p>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 block mb-1">Station ID</label>
-                    <input
-                      type="text"
-                      value={stationId}
-                      onChange={(e) => setStationId(e.target.value)}
-                      placeholder="e.g. ajanta-fill-n-fly"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 block mb-1">Firebase Config JSON</label>
-                    <textarea
-                      rows={5}
-                      value={configJson}
-                      onChange={(e) => { setConfigJson(e.target.value); setConfigErr(''); }}
-                      placeholder={'{\n  "apiKey": "...",\n  "authDomain": "...",\n  "projectId": "..."\n}'}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-[11px]"
-                    />
-                  </div>
-                  {configErr && (
-                    <div className="text-xs font-bold text-rose-600">{configErr}</div>
-                  )}
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfigJson('');
-                        setStationId(DEFAULT_CUSTOM_STATION_ID);
-                        setConfigErr('');
-                        onResetCustomConfig();
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-                    >
-                      Reset to Default
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleApplyConfig}
-                      className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
-                    >
-                      Save &amp; Connect
-                    </button>
-                  </div>
-                </div>
-              )}
+            <div className="space-y-2 border-t border-slate-200 pt-3">
+              <input type="text" value={stationId} onChange={(e) => setStationId(e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+              <textarea rows={4} value={configJson} onChange={(e) => { setConfigJson(e.target.value); setConfigErr(''); }} className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-[11px]" />
+              {configErr && <div className="text-xs font-bold text-rose-600">{configErr}</div>}
+              <div className="flex justify-between gap-2">
+                <button type="button" onClick={onResetCustomConfig} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold cursor-pointer">Reset</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      const parsed = JSON.parse(configJson.trim());
+                      if (!parsed?.apiKey || !parsed?.projectId) { setConfigErr('Missing apiKey or projectId.'); return; }
+                      onSaveCustomConfig(parsed, stationId);
+                    } catch (e) { setConfigErr('Invalid JSON.'); }
+                  }}
+                  className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Save &amp; Connect
+                </button>
+              </div>
             </div>
           </div>
         </div>
