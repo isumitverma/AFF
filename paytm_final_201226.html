@@ -1,0 +1,3024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paytm Dispenser & Shift Reconciler — Ajanta Fill N Fly</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- React 18 & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- SheetJS (xlsx) for CSV / XLSX Parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Firebase SDK (Cloud Sync) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__FB__ = {
+      initializeApp,
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged,
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      deleteDoc,
+      collection,
+      onSnapshot
+    };
+    window.dispatchEvent(new Event('fb-ready'));
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // =========================================================================
+    // CONSTANTS & CONFIGURATION
+    // =========================================================================
+    const MANUAL_FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0',
+      authDomain: 'aff-dsr.firebaseapp.com',
+      projectId: 'aff-dsr',
+      storageBucket: 'aff-dsr.firebasestorage.app',
+      messagingSenderId: '498254241727',
+      appId: '1:498254241727:web:5206ca6b21907096f30b0a'
+    };
+
+    const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'paytm-reconciler-ajanta';
+    const LEGACY_CLOUD_DOC_PATH = ['artifacts', APP_ID, 'public', 'data', 'reconciler_state', 'main'];
+    const CLOUD_META_DOC_PATH = ['artifacts', APP_ID, 'public', 'data', 'reconciler_meta', 'main'];
+    const CLOUD_DAYS_COL_PATH = ['artifacts', APP_ID, 'public', 'data', 'reconciler_days'];
+    const CLOUD_CHUNK_SIZE = 400;
+
+    const DISPENSERS = [
+      { id: 'DISP1', short: 'Disp 1', label: 'Dispenser 1' },
+      { id: 'DISP2', short: 'Disp 2', label: 'Dispenser 2' },
+      { id: 'DISP4', short: 'Disp 4', label: 'Dispenser 4' },
+      { id: 'DISP5', short: 'Disp 5', label: 'Dispenser 5' },
+      { id: 'DISP6', short: 'Disp 6', label: 'Dispenser 6' },
+      { id: 'DISP7', short: 'Disp 7', label: 'Dispenser 7' },
+      { id: 'DISP8', short: 'Disp 8', label: 'Dispenser 8' }
+    ];
+
+    const DISP_MAP = Object.fromEntries(DISPENSERS.map(d => [d.id, d]));
+
+    const TID_TO_DISP = {
+      '27276193': 'DISP1',
+      '27560562': 'DISP2',
+      '27303958': 'DISP4',
+      '27290941': 'DISP5',
+      '27304052': 'DISP6',
+      '27290843': 'DISP7',
+      '27276334': 'DISP8'
+    };
+
+    const BAY_TO_DISP = {
+      '1': 'DISP1', '2': 'DISP1',
+      '3': 'DISP2', '4': 'DISP2',
+      '7': 'DISP4', '8': 'DISP4',
+      '9': 'DISP5', '10': 'DISP5',
+      '11': 'DISP6', '12': 'DISP6',
+      '13': 'DISP7', '14': 'DISP7',
+      '15': 'DISP8', '16': 'DISP8'
+    };
+
+    // =========================================================================
+    // UTILITY FUNCTIONS
+    // =========================================================================
+    function cleanStr(val) {
+      if (val === null || val === undefined) return '';
+      return String(val).trim().replace(/^'+|'+$/g, '').trim();
+    }
+
+    function parseAmount(val) {
+      if (typeof val === 'number') return Number.isFinite(val) ? Math.round(val * 100) / 100 : 0;
+      const cleaned = cleanStr(val).replace(/[₹,\s]/g, '');
+      const num = parseFloat(cleaned);
+      return Number.isFinite(num) ? Math.round(num * 100) / 100 : 0;
+    }
+
+    function fmtINR(val) {
+      const num = Number(val) || 0;
+      return '₹' + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtDateDisplay(dateKey) {
+      if (!dateKey || typeof dateKey !== 'string') return '—';
+      const parts = dateKey.split('-');
+      if (parts.length !== 3) return dateKey;
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+
+    function simpleHash(str) {
+      let h1 = 0xdeadbeef ^ str.length;
+      let h2 = 0x41c6ce57 ^ str.length;
+      for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function parseLocalTimestamp(raw) {
+      if (raw === null || raw === undefined || raw === '') return null;
+
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        const utcDays = Math.floor(raw - 25569);
+        const frac = raw - Math.floor(raw);
+        const totalSecs = Math.round(frac * 86400);
+        const d = new Date(utcDays * 86400 * 1000);
+        const yyyy = d.getUTCFullYear();
+        const mm = pad2(d.getUTCMonth() + 1);
+        const dd = pad2(d.getUTCDate());
+        const hh = Math.floor(totalSecs / 3600) % 24;
+        const mi = Math.floor((totalSecs % 3600) / 60);
+        const ss = totalSecs % 60;
+        const dateKey = `${yyyy}-${mm}-${dd}`;
+        const timeStr = `${pad2(hh)}:${pad2(mi)}:${pad2(ss)}`;
+        return { dateKey, timeStr, hour: hh, sortVal: `${dateKey} ${timeStr}`, display: `${dd}-${mm}-${yyyy} ${timeStr}` };
+      }
+
+      const str = cleanStr(raw).replace('T', ' ').replace(/\.\d+Z?$/, '');
+
+      let m = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i);
+      if (m) {
+        const dd = pad2(parseInt(m[1], 10));
+        const mm = pad2(parseInt(m[2], 10));
+        let yyyy = m[3];
+        if (yyyy.length === 2) yyyy = '20' + yyyy;
+        let hh = parseInt(m[4] || '0', 10);
+        const mi = pad2(parseInt(m[5] || '0', 10));
+        const ss = pad2(parseInt(m[6] || '0', 10));
+        const ampm = (m[7] || '').toUpperCase();
+        if (ampm === 'PM' && hh < 12) hh += 12;
+        if (ampm === 'AM' && hh === 12) hh = 0;
+        const dateKey = `${yyyy}-${mm}-${dd}`;
+        const timeStr = `${pad2(hh)}:${mi}:${ss}`;
+        return { dateKey, timeStr, hour: hh, sortVal: `${dateKey} ${timeStr}`, display: `${dd}-${mm}-${yyyy} ${timeStr}` };
+      }
+
+      m = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i);
+      if (m) {
+        const yyyy = m[1];
+        const mm = pad2(parseInt(m[2], 10));
+        const dd = pad2(parseInt(m[3], 10));
+        let hh = parseInt(m[4] || '0', 10);
+        const mi = pad2(parseInt(m[5] || '0', 10));
+        const ss = pad2(parseInt(m[6] || '0', 10));
+        const ampm = (m[7] || '').toUpperCase();
+        if (ampm === 'PM' && hh < 12) hh += 12;
+        if (ampm === 'AM' && hh === 12) hh = 0;
+        const dateKey = `${yyyy}-${mm}-${dd}`;
+        const timeStr = `${pad2(hh)}:${mi}:${ss}`;
+        return { dateKey, timeStr, hour: hh, sortVal: `${dateKey} ${timeStr}`, display: `${dd}-${mm}-${yyyy} ${timeStr}` };
+      }
+
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        const yyyy = d.getFullYear();
+        const mm = pad2(d.getMonth() + 1);
+        const dd = pad2(d.getDate());
+        const hh = d.getHours();
+        const timeStr = `${pad2(hh)}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        const dateKey = `${yyyy}-${mm}-${dd}`;
+        return { dateKey, timeStr, hour: hh, sortVal: `${dateKey} ${timeStr}`, display: `${dd}-${mm}-${yyyy} ${timeStr}` };
+      }
+      return null;
+    }
+
+    function mapPosId(rawPos) {
+      const cleaned = cleanStr(rawPos);
+      const upper = cleaned.toUpperCase();
+      if (!upper) return { dispId: 'UNASSIGNED', isBay: false, isPaytmPos: false };
+
+      if (upper === 'PAYTM_POS' || upper === 'PAYTM POS') {
+        return { dispId: 'UNASSIGNED', isBay: false, isPaytmPos: true };
+      }
+
+      if (TID_TO_DISP[cleaned]) {
+        return { dispId: TID_TO_DISP[cleaned], isBay: false, isPaytmPos: false };
+      }
+
+      const bayMatch = upper.match(/^BAY\s*(\d+)$/);
+      if (bayMatch && BAY_TO_DISP[bayMatch[1]]) {
+        return { dispId: BAY_TO_DISP[bayMatch[1]], isBay: true, isPaytmPos: false };
+      }
+
+      const dispMatch = upper.match(/DISP(?:EN[CS]ER)?\s*([1245678])\b/);
+      if (dispMatch) {
+        return { dispId: `DISP${dispMatch[1]}`, isBay: false, isPaytmPos: false };
+      }
+
+      return { dispId: 'UNASSIGNED', isBay: false, isPaytmPos: false };
+    }
+
+    function buildDedupKey({ primaryId, sortVal, amount, rawPos, dispId }) {
+      const hash = simpleHash(`${sortVal}|${Number(amount || 0).toFixed(2)}|${cleanStr(rawPos)}|${dispId}`);
+      return `${primaryId || 'ROW'}__${hash}`;
+    }
+
+    function buildSourceFallbackKey(sortVal, amount, rawPos, sourceDisp) {
+      const posKey = cleanStr(rawPos).toUpperCase() || cleanStr(sourceDisp).toUpperCase();
+      return `${sortVal}|${Number(amount || 0).toFixed(2)}|${posKey}`;
+    }
+
+    function getRowIdCandidates(r) {
+      if (!r) return [];
+      const set = new Set();
+      for (const f of [r.primaryId, r.txnId, r.orderId, r.extSerial, r.bankTxnId, r.rrn]) {
+        const c = cleanStr(f);
+        if (c) set.add(c);
+      }
+      if (!r.primaryId && typeof r.id === 'string' && r.id.includes('__')) {
+        const prefix = cleanStr(r.id.split('__')[0]);
+        if (prefix && prefix !== 'ROW') set.add(prefix);
+      }
+      return Array.from(set);
+    }
+
+    function buildMetaHash(assignments, creditEntries, lastAssignedByDisp, finalizedDates, dsmRoster) {
+      return simpleHash(JSON.stringify({
+        assignments,
+        creditEntries,
+        lastAssignedByDisp,
+        finalizedDates,
+        dsmRoster
+      }));
+    }
+
+    function copyToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function getCol(obj, candidates) {
+      const keys = Object.keys(obj);
+      for (const cand of candidates) {
+        const normCand = cand.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const found = keys.find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === normCand);
+        if (found !== undefined) return obj[found];
+      }
+      return '';
+    }
+
+    const USEFUL_CSV_KEYS = new Set([
+      'rrn', 'utr', 'refno', 'referencenumber',
+      'customervpa', 'vpa', 'payervpa', 'upiid',
+      'banktransactionid', 'banktxnid',
+      'orderid', 'externalserialno', 'extserialno', 'transactionid', 'txnid',
+      'posid', 'tid', 'terminalid', 'pos', 'dispenser',
+      'transactiondate', 'date', 'txndate', 'timestamp', 'createtime',
+      'amount', 'txnamount', 'transactionamount',
+      'requesttype', 'paymentmode', 'mode', 'channel',
+      'status', 'transactionstatus', 'txnstatus', 'issuingbank', 'settleddate'
+    ]);
+
+    function compactRawCsv(rec) {
+      if (!rec || typeof rec !== 'object') return null;
+      const out = {};
+      for (const [k, v] of Object.entries(rec)) {
+        const normKey = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!USEFUL_CSV_KEYS.has(normKey)) continue;
+        const cleaned = cleanStr(v);
+        if (cleaned !== '' && cleaned !== '-' && cleaned !== 'NA' && cleaned !== 'null') {
+          out[k] = cleaned;
+        }
+      }
+      return Object.keys(out).length ? out : null;
+    }
+
+    function buildDayChunks(rowsList) {
+      const byDay = {};
+      for (const r of rowsList) {
+        const dk = r.dateKey || 'unknown';
+        if (!byDay[dk]) byDay[dk] = [];
+        byDay[dk].push(r);
+      }
+      const chunks = {};
+      for (const [dk, dayRows] of Object.entries(byDay)) {
+        const sorted = [...dayRows].sort((a, b) => a.sortVal.localeCompare(b.sortVal) || a.id.localeCompare(b.id));
+        for (let i = 0; i < sorted.length; i += CLOUD_CHUNK_SIZE) {
+          const chunkIdx = Math.floor(i / CLOUD_CHUNK_SIZE);
+          const docId = `${dk}__c${chunkIdx}`;
+          chunks[docId] = {
+            dateKey: dk,
+            chunkIndex: chunkIdx,
+            rows: sorted.slice(i, i + CLOUD_CHUNK_SIZE)
+          };
+        }
+      }
+      return chunks;
+    }
+
+    // =========================================================================
+    // MAIN APPLICATION COMPONENT
+    // =========================================================================
+    function App() {
+      // Cloud-Synced Core State
+      const [rows, setRows] = useState([]);
+      const [assignments, setAssignments] = useState([]);
+      const [creditEntries, setCreditEntries] = useState([]);
+      const [lastAssignedByDisp, setLastAssignedByDisp] = useState({});
+      const [finalizedDates, setFinalizedDates] = useState([]);
+      const [dsmRoster, setDsmRoster] = useState([]);
+
+      // Cloud Sync State
+      const [user, setUser] = useState(null);
+      const [db, setDb] = useState(null);
+      const [cloudStatus, setCloudStatus] = useState('connecting');
+      const [cloudReady, setCloudReady] = useState(false);
+      const isRemoteMetaRef = useRef(false);
+      const isRemoteDaysRef = useRef(false);
+      const syncedMetaHashRef = useRef(null);
+      const syncedDayHashesRef = useRef({});
+      const metaSaveTimerRef = useRef(null);
+      const daysSaveTimerRef = useRef(null);
+
+      // UI Navigation & Filters
+      const [activeTab, setActiveTab] = useState('reconcile'); // reconcile | unassigned | history | txnhistory | credit | tally
+      const [selectedDisp, setSelectedDisp] = useState('DISP1');
+      const [searchQuery, setSearchQuery] = useState('');
+      const [showAssignedInReconcile, setShowAssignedInReconcile] = useState(false);
+      const [historyDateFilter, setHistoryDateFilter] = useState('all');
+      const [historyDispFilter, setHistoryDispFilter] = useState('all');
+      const [expandedRowId, setExpandedRowId] = useState(null);
+      const [showRawCsvIds, setShowRawCsvIds] = useState({});
+      const [toast, setToast] = useState(null);
+      const [skippedModalItems, setSkippedModalItems] = useState([]);
+      const [showSkippedModal, setShowSkippedModal] = useState(false);
+      const [confirmFinalizeDate, setConfirmFinalizeDate] = useState(null);
+
+      // Range Assignment State
+      const [firstTxnId, setFirstTxnId] = useState(null);
+      const [lastTxnId, setLastTxnId] = useState(null);
+      const [excludedIds, setExcludedIds] = useState([]);
+      const [selectedDsm, setSelectedDsm] = useState('');
+      const [customDsm, setCustomDsm] = useState('');
+      const [newDsmInput, setNewDsmInput] = useState('');
+      const [showDsmManager, setShowDsmManager] = useState(false);
+      const [hisaabDateInput, setHisaabDateInput] = useState('');
+      const [shiftOverride, setShiftOverride] = useState(null);
+      const [dsmClaimed, setDsmClaimed] = useState('');
+      const [duplicateWarning, setDuplicateWarning] = useState(null);
+
+      // Move & Credit Modals State
+      const [moveModalRow, setMoveModalRow] = useState(null);
+      const [moveDateFilter, setMoveDateFilter] = useState('all');
+      const [creditModalRow, setCreditModalRow] = useState(null);
+      const [creditPartyName, setCreditPartyName] = useState('');
+      const [creditReceiptType, setCreditReceiptType] = useState('bulk');
+
+      // File Input Refs
+      const csvInputRef = useRef(null);
+      const restoreInputRef = useRef(null);
+
+      // 1. Initialize Firebase App & Auth
+      useEffect(() => {
+        let unsubAuth = null;
+
+        const initFirebase = async () => {
+          if (!window.__FB__) return;
+          let envConfig = null;
+          try {
+            const rawEnv = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+            if (rawEnv) {
+              envConfig = typeof rawEnv === 'string' ? JSON.parse(rawEnv) : rawEnv;
+            }
+          } catch (parseErr) {
+            console.warn('Invalid __firebase_config, falling back to MANUAL_FIREBASE_CONFIG:', parseErr);
+          }
+
+          const manualConfig = MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId
+            ? MANUAL_FIREBASE_CONFIG
+            : null;
+          const config = (envConfig && envConfig.apiKey && envConfig.projectId) ? envConfig : manualConfig;
+
+          if (!config) {
+            setCloudStatus('offline');
+            return;
+          }
+          try {
+            const fb = window.__FB__;
+            const app = fb.initializeApp(config);
+            const auth = fb.getAuth(app);
+            const firestore = fb.getFirestore(app);
+            setDb(firestore);
+
+            unsubAuth = fb.onAuthStateChanged(auth, (u) => {
+              if (u) setUser(u);
+            });
+
+            const customToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : '';
+            if (customToken) {
+              await fb.signInWithCustomToken(auth, customToken);
+            } else {
+              await fb.signInAnonymously(auth);
+            }
+          } catch (err) {
+            console.error('Firebase init error:', err);
+            setCloudStatus('error');
+            showToast(`Firebase auth/init failed: ${err?.code || err?.message || 'check config'}`, 'error');
+          }
+        };
+
+        if (window.__FB__) {
+          initFirebase();
+        } else {
+          window.addEventListener('fb-ready', initFirebase, { once: true });
+        }
+
+        return () => {
+          window.removeEventListener('fb-ready', initFirebase);
+          if (unsubAuth) unsubAuth();
+        };
+      }, []);
+
+      // 2. Real-time Firestore Listeners
+      useEffect(() => {
+        if (!user || !db || !window.__FB__) return;
+        const fb = window.__FB__;
+        const metaRef = fb.doc(db, ...CLOUD_META_DOC_PATH);
+        const daysColRef = fb.collection(db, ...CLOUD_DAYS_COL_PATH);
+
+        let metaInit = false;
+        let daysInit = false;
+        const markReady = () => {
+          if (metaInit && daysInit) {
+            setCloudReady(true);
+            setCloudStatus('synced');
+          }
+        };
+
+        const unsubMeta = fb.onSnapshot(
+          metaRef,
+          async (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() || {};
+              const nextAssignments = Array.isArray(data.assignments) ? data.assignments : [];
+              const nextCredits = Array.isArray(data.creditEntries) ? data.creditEntries : [];
+              const nextLast = data.lastAssignedByDisp && typeof data.lastAssignedByDisp === 'object'
+                ? data.lastAssignedByDisp
+                : {};
+              const nextFinalized = Array.isArray(data.finalizedDates) ? data.finalizedDates : [];
+              const nextRoster = Array.isArray(data.dsmRoster) ? data.dsmRoster : [];
+              syncedMetaHashRef.current = buildMetaHash(nextAssignments, nextCredits, nextLast, nextFinalized, nextRoster);
+              isRemoteMetaRef.current = true;
+              setAssignments(nextAssignments);
+              setCreditEntries(nextCredits);
+              setLastAssignedByDisp(nextLast);
+              setFinalizedDates(nextFinalized);
+              setDsmRoster(nextRoster);
+              setTimeout(() => { isRemoteMetaRef.current = false; }, 0);
+            } else {
+              try {
+                const legacyRef = fb.doc(db, ...LEGACY_CLOUD_DOC_PATH);
+                const legacySnap = await fb.getDoc(legacyRef);
+                if (legacySnap.exists()) {
+                  const old = legacySnap.data() || {};
+                  const oldRows = (Array.isArray(old.rows) ? old.rows : []).map(r => ({
+                    ...r,
+                    rawCsv: compactRawCsv(r.rawCsv)
+                  }));
+                  const chunks = buildDayChunks(oldRows);
+                  for (const [docId, chunkObj] of Object.entries(chunks)) {
+                    await fb.setDoc(fb.doc(db, ...CLOUD_DAYS_COL_PATH, docId), {
+                      ...chunkObj,
+                      updatedAt: new Date().toISOString()
+                    });
+                  }
+                  await fb.setDoc(metaRef, {
+                    assignments: Array.isArray(old.assignments) ? old.assignments : [],
+                    creditEntries: Array.isArray(old.creditEntries) ? old.creditEntries : [],
+                    lastAssignedByDisp: old.lastAssignedByDisp || {},
+                    finalizedDates: [],
+                    dsmRoster: [],
+                    migratedFromLegacyAt: new Date().toISOString(),
+                    updatedBy: user.uid
+                  });
+                }
+              } catch (migErr) {
+                console.error('Legacy migration skipped:', migErr);
+              }
+            }
+            metaInit = true;
+            markReady();
+          },
+          (err) => {
+            console.error('Cloud meta listener error:', err);
+            setCloudStatus('error');
+          }
+        );
+
+        const unsubDays = fb.onSnapshot(
+          daysColRef,
+          (querySnap) => {
+            const seenRowIds = new Set();
+            const mergedRows = [];
+            const nextHashes = {};
+            querySnap.forEach((docSnap) => {
+              const d = docSnap.data() || {};
+              const dayRows = Array.isArray(d.rows) ? d.rows : [];
+              nextHashes[docSnap.id] = simpleHash(JSON.stringify(dayRows));
+              for (const r of dayRows) {
+                if (r && r.id && !seenRowIds.has(r.id)) {
+                  seenRowIds.add(r.id);
+                  mergedRows.push(r);
+                }
+              }
+            });
+            syncedDayHashesRef.current = nextHashes;
+            isRemoteDaysRef.current = true;
+            setRows(mergedRows);
+            setTimeout(() => { isRemoteDaysRef.current = false; }, 0);
+            daysInit = true;
+            markReady();
+          },
+          (err) => {
+            console.error('Cloud days listener error:', err);
+            setCloudStatus('error');
+          }
+        );
+
+        return () => {
+          unsubMeta();
+          unsubDays();
+        };
+      }, [user, db]);
+
+      // 3A. Debounced Cloud Save for Lightweight Meta Document
+      useEffect(() => {
+        if (!cloudReady || !user || !db || !window.__FB__) return;
+        if (isRemoteMetaRef.current) return;
+
+        const nextMetaHash = buildMetaHash(assignments, creditEntries, lastAssignedByDisp, finalizedDates, dsmRoster);
+        if (syncedMetaHashRef.current === nextMetaHash) return;
+
+        setCloudStatus('saving');
+        if (metaSaveTimerRef.current) clearTimeout(metaSaveTimerRef.current);
+
+        metaSaveTimerRef.current = setTimeout(async () => {
+          try {
+            const fb = window.__FB__;
+            const metaRef = fb.doc(db, ...CLOUD_META_DOC_PATH);
+            await fb.setDoc(metaRef, {
+              assignments,
+              creditEntries,
+              lastAssignedByDisp,
+              finalizedDates,
+              dsmRoster,
+              updatedAt: new Date().toISOString(),
+              updatedBy: user.uid
+            });
+            syncedMetaHashRef.current = nextMetaHash;
+            setCloudStatus('synced');
+          } catch (err) {
+            console.error('Cloud meta save failed:', err);
+            setCloudStatus('error');
+            showToast('Cloud meta save failed — check connection.', 'error');
+          }
+        }, 400);
+
+        return () => {
+          if (metaSaveTimerRef.current) clearTimeout(metaSaveTimerRef.current);
+        };
+      }, [assignments, creditEntries, lastAssignedByDisp, finalizedDates, dsmRoster, cloudReady, user, db]);
+
+      // 3B. Debounced Auto-Chunked Per-Day Cloud Save
+      useEffect(() => {
+        if (!cloudReady || !user || !db || !window.__FB__) return;
+        if (isRemoteDaysRef.current) return;
+
+        if (daysSaveTimerRef.current) clearTimeout(daysSaveTimerRef.current);
+
+        daysSaveTimerRef.current = setTimeout(async () => {
+          try {
+            const fb = window.__FB__;
+            const chunks = buildDayChunks(rows);
+
+            const prevHashes = syncedDayHashesRef.current || {};
+            const setWrites = [];
+            const deleteWrites = [];
+            const nextHashes = { ...prevHashes };
+
+            for (const [docId, chunkObj] of Object.entries(chunks)) {
+              const h = simpleHash(JSON.stringify(chunkObj.rows));
+              if (prevHashes[docId] !== h) {
+                setCloudStatus('saving');
+                setWrites.push(
+                  fb.setDoc(fb.doc(db, ...CLOUD_DAYS_COL_PATH, docId), {
+                    ...chunkObj,
+                    updatedAt: new Date().toISOString(),
+                    updatedBy: user.uid
+                  })
+                );
+                nextHashes[docId] = h;
+              }
+            }
+
+            for (const oldDocId of Object.keys(prevHashes)) {
+              if (!chunks[oldDocId]) {
+                setCloudStatus('saving');
+                deleteWrites.push(fb.deleteDoc(fb.doc(db, ...CLOUD_DAYS_COL_PATH, oldDocId)));
+                delete nextHashes[oldDocId];
+              }
+            }
+
+            if (setWrites.length > 0) await Promise.all(setWrites);
+            if (deleteWrites.length > 0) await Promise.all(deleteWrites);
+            if (setWrites.length > 0 || deleteWrites.length > 0) {
+              syncedDayHashesRef.current = nextHashes;
+            }
+            setCloudStatus('synced');
+          } catch (err) {
+            console.error('Cloud chunked save failed:', err);
+            setCloudStatus('error');
+            showToast('Cloud day save failed — check connection.', 'error');
+          }
+        }, 450);
+
+        return () => {
+          if (daysSaveTimerRef.current) clearTimeout(daysSaveTimerRef.current);
+        };
+      }, [rows, cloudReady, user, db]);
+
+      function showToast(msg, type = 'success', actionLabel = null, onAction = null) {
+        const id = Date.now();
+        setToast({ msg, type, actionLabel, onAction, id });
+        setTimeout(() => {
+          setToast(prev => (prev && prev.id === id ? null : prev));
+        }, actionLabel ? 7500 : 3800);
+      }
+
+      function handleCopy(value, label) {
+        if (!value) return;
+        const ok = copyToClipboard(String(value));
+        showToast(ok ? `Copied ${label}` : `Could not copy ${label}`, ok ? 'info' : 'error');
+      }
+
+      const creditByRowId = useMemo(() => {
+        const map = {};
+        for (const c of creditEntries) map[c.rowId] = c;
+        return map;
+      }, [creditEntries]);
+
+      const rowAssignmentMap = useMemo(() => {
+        const map = {};
+        for (const a of assignments) {
+          for (const id of (a.rowIds || [])) {
+            map[id] = a;
+          }
+        }
+        return map;
+      }, [assignments]);
+
+      const finalizedDateSet = useMemo(() => new Set(finalizedDates), [finalizedDates]);
+
+      function isDateFinalized(dateKey) {
+        return !!dateKey && finalizedDateSet.has(dateKey);
+      }
+
+      function isRowLocked(r) {
+        if (!r) return false;
+        const assigned = rowAssignmentMap[r.id];
+        if (assigned) return isDateFinalized(assigned.hisaabDate);
+        return isDateFinalized(r.dateKey);
+      }
+
+      const dispRowsAsc = useMemo(() => {
+        return rows
+          .filter(r => r.dispId === selectedDisp || r.sourceDisp === selectedDisp)
+          .sort((a, b) => a.sortVal.localeCompare(b.sortVal) || a.id.localeCompare(b.id));
+      }, [rows, selectedDisp]);
+
+      const dispRowsDesc = useMemo(() => {
+        return [...dispRowsAsc].reverse();
+      }, [dispRowsAsc]);
+
+      const dispUnassignedAsc = useMemo(() => {
+        return dispRowsAsc.filter(r => r.dispId === selectedDisp && !rowAssignmentMap[r.id] && !isRowLocked(r));
+      }, [dispRowsAsc, selectedDisp, rowAssignmentMap, finalizedDateSet]);
+
+      function findNextFirstCandidate(skipList = []) {
+        const lastKey = lastAssignedByDisp[selectedDisp];
+        let candidate = null;
+        if (lastKey) {
+          const idx = dispRowsAsc.findIndex(r => r.id === lastKey || r.sortVal === lastKey);
+          if (idx >= 0) {
+            candidate = dispRowsAsc
+              .slice(idx + 1)
+              .find(r => r.dispId === selectedDisp && !rowAssignmentMap[r.id] && !isRowLocked(r) && !skipList.includes(r.id));
+          }
+        }
+        if (!candidate) {
+          candidate = dispUnassignedAsc.find(r => !skipList.includes(r.id)) || null;
+        }
+        return candidate;
+      }
+
+      useEffect(() => {
+        const candidate = findNextFirstCandidate([]);
+        setFirstTxnId(candidate ? candidate.id : null);
+        setLastTxnId(null);
+        setExcludedIds([]);
+        setShiftOverride(null);
+        setDuplicateWarning(null);
+        if (candidate) setHisaabDateInput(candidate.dateKey);
+      }, [selectedDisp, rows.length, assignments.length, finalizedDates.length]);
+
+      useEffect(() => {
+        if (firstTxnId && !dispUnassignedAsc.some(r => r.id === firstTxnId)) {
+          const candidate = findNextFirstCandidate(excludedIds);
+          const nextId = candidate ? candidate.id : null;
+          if (nextId !== firstTxnId) {
+            setFirstTxnId(nextId);
+            if (candidate) setHisaabDateInput(candidate.dateKey);
+          }
+        }
+        if (lastTxnId && !dispUnassignedAsc.some(r => r.id === lastTxnId)) {
+          setLastTxnId(null);
+        }
+      }, [dispUnassignedAsc, firstTxnId, lastTxnId]);
+
+      const rangeInfo = useMemo(() => {
+        if (!firstTxnId) {
+          return {
+            selectedRows: [], effectiveRows: [], excludedRows: [], creditRowsInRange: [],
+            grossTotal: 0, creditTotal: 0, fuelOnlyTotal: 0, before12Total: 0, after12Total: 0,
+            movedInRows: [], movedOutRows: [], movedInTotal: 0, movedOutTotal: 0,
+            autoShift: 1, effectiveShift: 1, startDateKey: '', firstRow: null, lastRow: null
+          };
+        }
+
+        const firstIdx = dispRowsAsc.findIndex(r => r.id === firstTxnId);
+        if (firstIdx === -1) {
+          return {
+            selectedRows: [], effectiveRows: [], excludedRows: [], creditRowsInRange: [],
+            grossTotal: 0, creditTotal: 0, fuelOnlyTotal: 0, before12Total: 0, after12Total: 0,
+            movedInRows: [], movedOutRows: [], movedInTotal: 0, movedOutTotal: 0,
+            autoShift: 1, effectiveShift: 1, startDateKey: '', firstRow: null, lastRow: null
+          };
+        }
+
+        let endIdx = firstIdx;
+        if (lastTxnId) {
+          const foundEnd = dispRowsAsc.findIndex(r => r.id === lastTxnId);
+          if (foundEnd >= 0) endIdx = foundEnd;
+        }
+
+        const lo = Math.min(firstIdx, endIdx);
+        const hi = Math.max(firstIdx, endIdx);
+        const windowRows = dispRowsAsc.slice(lo, hi + 1);
+
+        const selectedRows = windowRows.filter(r => r.dispId === selectedDisp && !rowAssignmentMap[r.id] && !isRowLocked(r));
+        const excludedRows = selectedRows.filter(r => excludedIds.includes(r.id));
+        const activeRows = selectedRows.filter(r => !excludedIds.includes(r.id));
+
+        const firstRow = activeRows[0] || dispRowsAsc[lo] || null;
+        const lastRow = activeRows[activeRows.length - 1] || dispRowsAsc[hi] || null;
+
+        const autoShift = firstRow ? (firstRow.hour < 12 ? 1 : 2) : 1;
+        const effectiveShift = shiftOverride || autoShift;
+        const startDateKey = hisaabDateInput || (firstRow ? firstRow.dateKey : '');
+
+        const creditRowsInRange = activeRows.filter(r => !!creditByRowId[r.id]);
+        const nonCreditActiveRows = activeRows.filter(r => !creditByRowId[r.id]);
+
+        const grossTotal = activeRows.reduce((s, r) => s + r.amount, 0);
+        const creditTotal = creditRowsInRange.reduce((s, r) => s + r.amount, 0);
+        const fuelOnlyTotal = nonCreditActiveRows.reduce((s, r) => s + r.amount, 0);
+
+        let before12Total = 0;
+        let after12Total = 0;
+        for (const r of activeRows) {
+          if (r.dateKey === startDateKey || r.dateKey < startDateKey) {
+            before12Total += r.amount;
+          } else {
+            after12Total += r.amount;
+          }
+        }
+
+        const movedInRows = activeRows.filter(r => r.movedFrom && r.movedFrom.dispId !== selectedDisp);
+        const movedOutRows = windowRows.filter(r => r.sourceDisp === selectedDisp && r.dispId !== selectedDisp);
+        const movedInTotal = movedInRows.reduce((s, r) => s + r.amount, 0);
+        const movedOutTotal = movedOutRows.reduce((s, r) => s + r.amount, 0);
+
+        return {
+          selectedRows, effectiveRows: activeRows, excludedRows, creditRowsInRange,
+          grossTotal, creditTotal, fuelOnlyTotal, before12Total, after12Total,
+          movedInRows, movedOutRows, movedInTotal, movedOutTotal,
+          autoShift, effectiveShift, startDateKey, firstRow, lastRow
+        };
+      }, [dispRowsAsc, firstTxnId, lastTxnId, excludedIds, selectedDisp, rowAssignmentMap, creditByRowId, shiftOverride, hisaabDateInput, finalizedDateSet]);
+
+      function toggleExcludeRow(rowId) {
+        setExcludedIds(prev => {
+          const next = prev.includes(rowId) ? prev.filter(id => id !== rowId) : [...prev, rowId];
+          if (rowId === firstTxnId && !prev.includes(rowId)) {
+            const idx = dispRowsAsc.findIndex(r => r.id === rowId);
+            const nextCand = dispRowsAsc
+              .slice(idx + 1)
+              .find(r => r.dispId === selectedDisp && !rowAssignmentMap[r.id] && !isRowLocked(r) && !next.includes(r.id));
+            if (nextCand && !lastTxnId) {
+              setFirstTxnId(nextCand.id);
+            }
+          }
+          return next;
+        });
+      }
+
+      // =========================================================================
+      // CSV / XLSX UPLOAD WITH STRICT GLOBAL DEDUPLICATION
+      // =========================================================================
+      function handleFileUpload(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const data = new Uint8Array(evt.target.result);
+            const wb = XLSX.read(data, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const rawJson = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+            const existingIds = new Set();
+            const existingFallbackMap = new Map();
+            for (const r of rows) {
+              existingIds.add(r.id);
+              for (const idVal of getRowIdCandidates(r)) existingIds.add(idVal);
+              const fbKey = buildSourceFallbackKey(r.sortVal, r.amount, r.rawPos, r.sourceDisp);
+              if (!existingFallbackMap.has(fbKey)) existingFallbackMap.set(fbKey, []);
+              existingFallbackMap.get(fbKey).push({ rrn: cleanStr(r.rrn) });
+            }
+
+            const newRows = [];
+            const skippedList = [];
+
+            for (const rec of rawJson) {
+              const rawStatus = cleanStr(getCol(rec, ['Status', 'Transaction_Status', 'Txn_Status'])).toUpperCase();
+              if (rawStatus && !['SUCCESS', 'CAPTURED', 'SETTLED', 'TXN_SUCCESS', 'COMPLETED'].includes(rawStatus)) {
+                continue;
+              }
+
+              const rawDate = getCol(rec, ['Transaction_Date', 'Date', 'Txn_Date', 'Timestamp', 'Create_Time']);
+              const ts = parseLocalTimestamp(rawDate);
+              if (!ts) continue;
+
+              const amount = parseAmount(getCol(rec, ['Amount', 'Txn_Amount', 'Transaction_Amount']));
+              const rawPos = cleanStr(getCol(rec, ['POS_ID', 'TID', 'Terminal_ID', 'POS', 'Dispenser']));
+              const { dispId, isBay, isPaytmPos } = mapPosId(rawPos);
+
+              const txnId = cleanStr(getCol(rec, ['Transaction_ID', 'Txn_ID', 'TxnId', 'TXN_ID']));
+              const orderId = cleanStr(getCol(rec, ['Order_ID', 'OrderId', 'ORDER_ID', 'Merchant_Ref_ID', 'MerchantRefId']));
+              const extSerial = cleanStr(getCol(rec, ['External_Serial_No', 'ExternalSerialNo', 'Ext_Serial_No']));
+              const bankTxnId = cleanStr(getCol(rec, ['Bank_Transaction_ID', 'BankTxnId', 'BANK_TXN_ID', 'Bank_Txn_ID']));
+              const rrn = cleanStr(getCol(rec, ['RRN', 'UTR', 'Ref_No', 'Reference_Number']));
+              const customerVpa = cleanStr(getCol(rec, ['Customer_VPA', 'VPA', 'Payer_VPA', 'UPI_ID']));
+              const requestType = cleanStr(getCol(rec, ['Request_Type', 'Payment_Mode', 'Mode', 'Channel'])) || 'TXN';
+
+              const primaryId = txnId || orderId || extSerial || bankTxnId || rrn || '';
+              const id = buildDedupKey({ primaryId, sortVal: ts.sortVal, amount, rawPos, dispId });
+              const fallbackKey = buildSourceFallbackKey(ts.sortVal, amount, rawPos, dispId);
+              const candIds = [txnId, orderId, extSerial, bankTxnId, rrn].filter(Boolean);
+
+              let matchReason = '';
+              if (existingIds.has(id)) {
+                matchReason = 'Composite Key';
+              } else if (candIds.some(cid => existingIds.has(cid))) {
+                matchReason = 'ID / RRN / Bank Txn ID';
+              } else if (existingFallbackMap.has(fallbackKey)) {
+                const existingAtKey = existingFallbackMap.get(fallbackKey);
+                const isDistinctRrn = rrn && existingAtKey.every(x => x.rrn && x.rrn !== rrn);
+                if (!isDistinctRrn) {
+                  matchReason = 'Timestamp + Amount + POS';
+                }
+              }
+
+              if (matchReason) {
+                skippedList.push({
+                  displayTime: ts.display,
+                  rawPos: rawPos || '—',
+                  amount,
+                  reason: matchReason
+                });
+                continue;
+              }
+
+              existingIds.add(id);
+              for (const cid of candIds) existingIds.add(cid);
+              if (!existingFallbackMap.has(fallbackKey)) existingFallbackMap.set(fallbackKey, []);
+              existingFallbackMap.get(fallbackKey).push({ rrn });
+
+              newRows.push({
+                id,
+                primaryId,
+                txnId,
+                orderId,
+                extSerial,
+                bankTxnId,
+                rrn,
+                customerVpa,
+                dateKey: ts.dateKey,
+                timeStr: ts.timeStr,
+                hour: ts.hour,
+                sortVal: ts.sortVal,
+                displayTime: ts.display,
+                amount,
+                rawPos,
+                sourceDisp: dispId,
+                dispId,
+                isBay,
+                isPaytmPos,
+                requestType,
+                movedFrom: null,
+                rawCsv: compactRawCsv(rec)
+              });
+            }
+
+            if (newRows.length > 0) {
+              setRows(prev => [...newRows, ...prev]);
+            }
+            setSkippedModalItems(skippedList);
+
+            if (skippedList.length > 0) {
+              showToast(
+                `Added ${newRows.length} new · Skipped ${skippedList.length} duplicates`,
+                newRows.length > 0 ? 'success' : 'info',
+                'View skipped',
+                () => setShowSkippedModal(true)
+              );
+            } else {
+              showToast(`Added ${newRows.length} new transaction(s)`, 'success');
+            }
+          } catch (err) {
+            console.error('Upload error:', err);
+            showToast('Failed to parse CSV/XLSX file.', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
+      // =========================================================================
+      // BACKUP & RESTORE JSON
+      // =========================================================================
+      function handleBackup() {
+        const payload = {
+          rows,
+          assignments,
+          creditEntries,
+          lastAssignedByDisp,
+          finalizedDates,
+          dsmRoster,
+          exportedAt: new Date().toISOString()
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `paytm_reconciler_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Backup JSON downloaded.', 'success');
+      }
+
+      function handleRestore(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            const nextRows = Array.isArray(parsed.rows) ? parsed.rows : [];
+            const nextAssignments = Array.isArray(parsed.assignments) ? parsed.assignments : [];
+            const nextCredits = Array.isArray(parsed.creditEntries) ? parsed.creditEntries : [];
+            const nextFinalized = Array.isArray(parsed.finalizedDates) ? parsed.finalizedDates : [];
+            const nextRoster = Array.isArray(parsed.dsmRoster) ? parsed.dsmRoster : [];
+            const validIds = new Set(nextRows.map(r => r.id));
+            const rawLast = parsed.lastAssignedByDisp && typeof parsed.lastAssignedByDisp === 'object' ? parsed.lastAssignedByDisp : {};
+            const safeLast = {};
+            for (const [disp, rowId] of Object.entries(rawLast)) {
+              if (validIds.has(rowId)) safeLast[disp] = rowId;
+            }
+            setRows(nextRows.map(r => ({ ...r, rawCsv: compactRawCsv(r.rawCsv) })));
+            setAssignments(nextAssignments);
+            setCreditEntries(nextCredits);
+            setLastAssignedByDisp(safeLast);
+            setFinalizedDates(nextFinalized);
+            setDsmRoster(nextRoster);
+            showToast(`Restored ${nextRows.length} txns & ${nextAssignments.length} shifts.`, 'success');
+          } catch (err) {
+            console.error('Restore error:', err);
+            showToast('Invalid JSON backup file.', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // =========================================================================
+      // DSM ROSTER MANAGEMENT
+      // =========================================================================
+      useEffect(() => {
+        if (selectedDsm && !dsmRoster.includes(selectedDsm)) {
+          setSelectedDsm(dsmRoster[0] || '');
+        } else if (!selectedDsm && dsmRoster.length > 0) {
+          setSelectedDsm(dsmRoster[0]);
+        }
+      }, [dsmRoster, selectedDsm]);
+
+      function handleAddDsm() {
+        const name = newDsmInput.trim().toUpperCase();
+        if (!name) return;
+        if (dsmRoster.includes(name)) {
+          showToast(`${name} is already in your DSM list.`, 'info');
+          return;
+        }
+        setDsmRoster(prev => [...prev, name]);
+        setSelectedDsm(name);
+        setNewDsmInput('');
+        showToast(`Added DSM: ${name}`, 'success');
+      }
+
+      function handleDeleteDsm(name) {
+        setDsmRoster(prev => prev.filter(n => n !== name));
+        if (selectedDsm === name) setSelectedDsm('');
+        showToast(`Deleted DSM: ${name}`, 'info');
+      }
+
+      // =========================================================================
+      // SHIFT ASSIGNMENT & HISTORY ACTIONS
+      // =========================================================================
+      function handleAssignShift(forceMerge = false) {
+        if (!rangeInfo.effectiveRows.length) return;
+        const dsmName = (customDsm.trim() || selectedDsm).toUpperCase();
+        if (!dsmName) {
+          showToast('Please add/select a DSM name or type one in Custom DSM.', 'error');
+          return;
+        }
+        const hisaabDate = rangeInfo.startDateKey;
+        if (isDateFinalized(hisaabDate)) {
+          showToast(`Date ${fmtDateDisplay(hisaabDate)} is finalized and locked.`, 'error');
+          return;
+        }
+        const shift = rangeInfo.effectiveShift;
+        const newIds = rangeInfo.effectiveRows.map(r => r.id);
+
+        const existing = assignments.find(a => a.dsm === dsmName && a.hisaabDate === hisaabDate && a.dispId === selectedDisp);
+        if (existing && !forceMerge) {
+          setDuplicateWarning(existing);
+          return;
+        }
+
+        if (existing && forceMerge) {
+          const merged = Array.from(new Set([...(existing.rowIds || []), ...newIds]));
+          setAssignments(prev => prev.map(a => a.id === existing.id ? { ...a, rowIds: merged, lastTime: rangeInfo.lastRow?.sortVal || a.lastTime } : a));
+          setDuplicateWarning(null);
+          showToast(`Merged ${newIds.length} txns into ${dsmName}'s shift.`, 'success');
+        } else {
+          const newAssignment = {
+            id: `SHIFT_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            dsm: dsmName,
+            dispId: selectedDisp,
+            shift,
+            hisaabDate,
+            rowIds: newIds,
+            firstTime: rangeInfo.firstRow?.sortVal || '',
+            lastTime: rangeInfo.lastRow?.sortVal || '',
+            createdAt: new Date().toISOString()
+          };
+          setAssignments(prev => [newAssignment, ...prev]);
+          showToast(`Assigned ${newIds.length} txns to ${dsmName} (S${shift}).`, 'success');
+        }
+
+        if (rangeInfo.lastRow) {
+          setLastAssignedByDisp(prev => ({ ...prev, [selectedDisp]: rangeInfo.lastRow.id }));
+        }
+        setLastTxnId(null);
+        setExcludedIds([]);
+        setDsmClaimed('');
+      }
+
+      function handleDeleteShift(shiftId) {
+        const target = assignments.find(a => a.id === shiftId);
+        if (!target) return;
+        if (isDateFinalized(target.hisaabDate)) {
+          showToast(`Cannot delete — ${fmtDateDisplay(target.hisaabDate)} is finalized.`, 'error');
+          return;
+        }
+
+        const remaining = assignments.filter(a => a.id !== shiftId);
+        setAssignments(remaining);
+
+        const remainingForDisp = remaining.filter(a => a.dispId === target.dispId);
+        setLastAssignedByDisp(prev => {
+          const next = { ...prev };
+          if (remainingForDisp.length === 0) {
+            delete next[target.dispId];
+          } else {
+            let latestRow = null;
+            for (const a of remainingForDisp) {
+              for (const rid of (a.rowIds || [])) {
+                const r = rows.find(x => x.id === rid);
+                if (r && (!latestRow || r.sortVal.localeCompare(latestRow.sortVal) > 0)) {
+                  latestRow = r;
+                }
+              }
+            }
+            if (latestRow) next[target.dispId] = latestRow.id;
+            else delete next[target.dispId];
+          }
+          return next;
+        });
+
+        showToast('Shift deleted — transactions returned to Unassigned and 1st Txn reset.', 'info');
+      }
+
+      function handleFinalizeDate(dateKey) {
+        if (!dateKey || isDateFinalized(dateKey)) return;
+        setFinalizedDates(prev => Array.from(new Set([...prev, dateKey])).sort());
+        setConfirmFinalizeDate(null);
+        showToast(`Hisaab Date ${fmtDateDisplay(dateKey)} finalized & locked.`, 'success');
+      }
+
+      // =========================================================================
+      // MOVE / UNDO MOVE ACTIONS
+      // =========================================================================
+      function handleMoveToDispenserUnassigned(targetDispId) {
+        if (!moveModalRow) return;
+        if (isRowLocked(moveModalRow)) {
+          showToast('Transaction belongs to a finalized date and cannot be moved.', 'error');
+          setMoveModalRow(null);
+          return;
+        }
+        const rowId = moveModalRow.id;
+        const prevDisp = moveModalRow.dispId;
+        const prevAssign = rowAssignmentMap[rowId];
+
+        setRows(prev => prev.map(r => {
+          if (r.id !== rowId) return r;
+          return {
+            ...r,
+            dispId: targetDispId,
+            movedFrom: r.movedFrom || { dispId: prevDisp, dsm: prevAssign?.dsm || null, shiftId: prevAssign?.id || null }
+          };
+        }));
+        if (prevAssign) {
+          setAssignments(prev => prev.map(a => a.id === prevAssign.id ? { ...a, rowIds: a.rowIds.filter(id => id !== rowId) } : a));
+        }
+        setMoveModalRow(null);
+        showToast(`Moved to ${DISP_MAP[targetDispId]?.short || targetDispId} (Unassigned).`, 'success');
+      }
+
+      function handleMoveToShift(targetShift) {
+        if (!moveModalRow) return;
+        if (isRowLocked(moveModalRow) || isDateFinalized(targetShift.hisaabDate)) {
+          showToast('Cannot move to/from a finalized date.', 'error');
+          setMoveModalRow(null);
+          return;
+        }
+        const rowId = moveModalRow.id;
+        const prevDisp = moveModalRow.dispId;
+        const prevAssign = rowAssignmentMap[rowId];
+
+        setRows(prev => prev.map(r => {
+          if (r.id !== rowId) return r;
+          return {
+            ...r,
+            dispId: targetShift.dispId,
+            movedFrom: r.movedFrom || { dispId: prevDisp, dsm: prevAssign?.dsm || null, shiftId: prevAssign?.id || null }
+          };
+        }));
+        setAssignments(prev => prev.map(a => {
+          if (a.id === targetShift.id) return { ...a, rowIds: Array.from(new Set([...(a.rowIds || []), rowId])) };
+          if (prevAssign && a.id === prevAssign.id) return { ...a, rowIds: (a.rowIds || []).filter(id => id !== rowId) };
+          return a;
+        }));
+        setMoveModalRow(null);
+        showToast(`Moved to ${targetShift.dsm} (${DISP_MAP[targetShift.dispId]?.short}).`, 'success');
+      }
+
+      function handleUndoMove(row) {
+        if (!row.movedFrom) return;
+        if (isRowLocked(row)) {
+          showToast('Transaction belongs to a finalized date and cannot be modified.', 'error');
+          return;
+        }
+        const origDisp = row.movedFrom.dispId || row.sourceDisp;
+        const curAssign = rowAssignmentMap[row.id];
+        setRows(prev => prev.map(r => r.id === row.id ? { ...r, dispId: origDisp, movedFrom: null } : r));
+        if (curAssign) {
+          setAssignments(prev => prev.map(a => a.id === curAssign.id ? { ...a, rowIds: (a.rowIds || []).filter(id => id !== row.id) } : a));
+        }
+        showToast(`Reverted move back to ${DISP_MAP[origDisp]?.short || origDisp}.`, 'info');
+      }
+
+      // =========================================================================
+      // CREDIT CUSTOMER TAG ACTIONS
+      // =========================================================================
+      function handleSaveCreditTag() {
+        if (!creditModalRow) return;
+        if (isRowLocked(creditModalRow)) {
+          showToast('Transaction belongs to a finalized date and cannot be modified.', 'error');
+          setCreditModalRow(null);
+          return;
+        }
+        const party = creditPartyName.trim();
+        if (!party) {
+          showToast('Enter a party / customer name.', 'error');
+          return;
+        }
+        const assign = rowAssignmentMap[creditModalRow.id];
+        const entry = {
+          id: `CRED_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          rowId: creditModalRow.id,
+          partyName: party.toUpperCase(),
+          receiptType: creditReceiptType,
+          amount: creditModalRow.amount,
+          sortVal: creditModalRow.sortVal,
+          dateKey: creditModalRow.dateKey,
+          dispId: creditModalRow.dispId,
+          linkedDsm: assign?.dsm || null
+        };
+        setCreditEntries(prev => [entry, ...prev.filter(c => c.rowId !== creditModalRow.id)]);
+        setCreditModalRow(null);
+        setCreditPartyName('');
+        showToast(`Tagged credit receipt for ${entry.partyName}.`, 'success');
+      }
+
+      function handleUndoCredit(rowId) {
+        const targetRow = rows.find(r => r.id === rowId);
+        if (targetRow && isRowLocked(targetRow)) {
+          showToast('Cannot undo credit tag — date is finalized.', 'error');
+          return;
+        }
+        setCreditEntries(prev => prev.filter(c => c.rowId !== rowId));
+        showToast('Credit tag removed.', 'info');
+      }
+
+      // =========================================================================
+      // DERIVED STATS, FILTERS, SUMMARIES & COMPLETE VIEW DRAWER
+      // =========================================================================
+      const unassignedRows = useMemo(() => {
+        return rows
+          .filter(r => !rowAssignmentMap[r.id] && (r.dispId === 'UNASSIGNED' || r.isPaytmPos))
+          .sort((a, b) => b.sortVal.localeCompare(a.sortVal) || b.id.localeCompare(a.id));
+      }, [rows, rowAssignmentMap]);
+
+      const paytmPosStats = useMemo(() => {
+        const list = unassignedRows.filter(r => r.isPaytmPos);
+        return { count: list.length, total: list.reduce((s, r) => s + r.amount, 0) };
+      }, [unassignedRows]);
+
+      const otherPosStats = useMemo(() => {
+        return { count: unassignedRows.length, total: unassignedRows.reduce((s, r) => s + r.amount, 0) };
+      }, [unassignedRows]);
+
+      const rangeIdSet = useMemo(() => {
+        return new Set(rangeInfo.selectedRows.map(r => r.id));
+      }, [rangeInfo.selectedRows]);
+
+      const hasClaimed = dsmClaimed !== '' && Number.isFinite(parseFloat(dsmClaimed));
+      const claimDiff = hasClaimed ? parseFloat(dsmClaimed) - rangeInfo.grossTotal : 0;
+
+      const filteredDispRows = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return dispRowsDesc.filter(r => {
+          const assigned = rowAssignmentMap[r.id];
+          const isMovedOut = r.sourceDisp === selectedDisp && r.dispId !== selectedDisp;
+          if (!showAssignedInReconcile && (assigned || isMovedOut)) {
+            return false;
+          }
+          if (!q) return true;
+          const haystack = [
+            r.rrn, r.bankTxnId, r.customerVpa, r.orderId, r.primaryId,
+            r.rawPos, r.displayTime, String(r.amount), assigned?.dsm || ''
+          ].join(' ').toLowerCase();
+          return haystack.includes(q);
+        });
+      }, [dispRowsDesc, searchQuery, rowAssignmentMap, selectedDisp, showAssignedInReconcile]);
+
+      const filteredUnassignedRows = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return unassignedRows;
+        return unassignedRows.filter(r => {
+          const haystack = [
+            r.rrn, r.bankTxnId, r.customerVpa, r.orderId, r.primaryId,
+            r.rawPos, r.displayTime, String(r.amount)
+          ].join(' ').toLowerCase();
+          return haystack.includes(q);
+        });
+      }, [unassignedRows, searchQuery]);
+
+      const dailyDsmSummary = useMemo(() => {
+        const map = {};
+        for (const a of assignments) {
+          const key = `${a.hisaabDate}__${a.dsm}`;
+          if (!map[key]) {
+            map[key] = {
+              hisaabDate: a.hisaabDate,
+              dsm: a.dsm,
+              dispTidTotal: 0,
+              bayTotal: 0,
+              before12: 0,
+              after12: 0,
+              creditTotal: 0
+            };
+          }
+          const rec = map[key];
+          for (const id of (a.rowIds || [])) {
+            const r = rows.find(x => x.id === id);
+            if (!r) continue;
+            if (creditByRowId[r.id]) {
+              rec.creditTotal += r.amount;
+            }
+            if (r.isBay) rec.bayTotal += r.amount;
+            else rec.dispTidTotal += r.amount;
+
+            if (r.dateKey <= a.hisaabDate) rec.before12 += r.amount;
+            else rec.after12 += r.amount;
+          }
+        }
+        return Object.values(map).sort((a, b) => b.hisaabDate.localeCompare(a.hisaabDate) || a.dsm.localeCompare(b.dsm));
+      }, [assignments, rows, creditByRowId]);
+
+      const latestHisaabDate = useMemo(() => {
+        if (!dailyDsmSummary.length) return '';
+        return dailyDsmSummary[0].hisaabDate;
+      }, [dailyDsmSummary]);
+
+      const activeDailyDsmSummary = useMemo(() => {
+        if (!latestHisaabDate) return [];
+        return dailyDsmSummary.filter(row => row.hisaabDate === latestHisaabDate);
+      }, [dailyDsmSummary, latestHisaabDate]);
+
+      const assignedTxnHistory = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return rows
+          .filter(r => {
+            const assigned = rowAssignmentMap[r.id];
+            if (!assigned) return false;
+            if (historyDateFilter !== 'all' && assigned.hisaabDate !== historyDateFilter) return false;
+            if (historyDispFilter !== 'all' && assigned.dispId !== historyDispFilter) return false;
+            if (!q) return true;
+            const haystack = [
+              r.rrn, r.bankTxnId, r.customerVpa, r.orderId, r.primaryId,
+              r.rawPos, r.displayTime, String(r.amount), assigned.dsm || ''
+            ].join(' ').toLowerCase();
+            return haystack.includes(q);
+          })
+          .sort((a, b) => b.sortVal.localeCompare(a.sortVal) || b.id.localeCompare(a.id));
+      }, [rows, rowAssignmentMap, historyDateFilter, historyDispFilter, searchQuery]);
+
+      const monthlyBankTally = useMemo(() => {
+        const map = {};
+        const ensure = (dk) => {
+          if (!map[dk]) {
+            map[dk] = {
+              dateKey: dk,
+              prevAfter12: 0,
+              todayBefore12: 0,
+              dsmTotal: 0,
+              creditTotal: 0,
+              paytmPosTotal: 0,
+              unassignedDispTotal: 0,
+              otherUnassignedTotal: 0
+            };
+          }
+          return map[dk];
+        };
+
+        for (const r of rows) {
+          const bucket = ensure(r.dateKey);
+          const assigned = rowAssignmentMap[r.id];
+          const credit = creditByRowId[r.id];
+
+          if (assigned && r.dateKey > assigned.hisaabDate) {
+            bucket.prevAfter12 += r.amount;
+          } else {
+            bucket.todayBefore12 += r.amount;
+          }
+
+          if (credit) bucket.creditTotal += r.amount;
+          else if (r.isPaytmPos) bucket.paytmPosTotal += r.amount;
+          else if (assigned) bucket.dsmTotal += r.amount;
+          else if (r.dispId === 'UNASSIGNED') bucket.otherUnassignedTotal += r.amount;
+          else bucket.unassignedDispTotal += r.amount;
+        }
+        return Object.values(map).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+      }, [rows, rowAssignmentMap, creditByRowId]);
+
+      const hisaabDatesList = useMemo(() => {
+        const set = new Set();
+        for (const a of assignments) if (a.hisaabDate) set.add(a.hisaabDate);
+        for (const d of finalizedDates) set.add(d);
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
+      }, [assignments, finalizedDates]);
+
+      function renderCompleteViewDrawer(r, colSpan) {
+        const assigned = rowAssignmentMap[r.id];
+        const credit = creditByRowId[r.id];
+        const showRaw = !!showRawCsvIds[r.id];
+        const verLine = `₹${Number(r.amount).toFixed(2)} | RRN: ${r.rrn || '—'} | VPA: ${r.customerVpa || '—'} | ${r.displayTime}`;
+        return (
+          <tr className="bg-slate-50/90 border-b border-slate-200">
+            <td colSpan={colSpan} className="p-3 sm:p-4">
+              <div className="rounded-xl bg-white border border-slate-200 p-3 sm:p-4 space-y-3 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Complete Transaction View
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      onClick={() => handleCopy(verLine, 'Verification Line')}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition"
+                    >
+                      Copy Verification Line
+                    </button>
+                    {r.rawCsv && (
+                      <button
+                        onClick={() => setShowRawCsvIds(prev => ({ ...prev, [r.id]: !prev[r.id] }))}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold border border-slate-300"
+                      >
+                        {showRaw ? 'Hide Raw CSV' : 'Show Raw CSV Fields'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="rounded-lg bg-indigo-50/70 border border-indigo-200 p-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-indigo-600 uppercase">RRN (Primary UPI)</div>
+                      <div className="font-mono font-bold text-indigo-950 truncate">{r.rrn || '—'}</div>
+                    </div>
+                    {r.rrn && (
+                      <button onClick={() => handleCopy(r.rrn, 'RRN')} className="px-2 py-1 rounded bg-white border border-indigo-300 text-[10px] font-bold text-indigo-700">
+                        Copy
+                      </button>
+                    )}
+                  </div>
+                  <div className="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-emerald-700 uppercase">Customer VPA</div>
+                      <div className="font-mono font-bold text-emerald-950 truncate">{r.customerVpa || '—'}</div>
+                    </div>
+                    {r.customerVpa && (
+                      <button onClick={() => handleCopy(r.customerVpa, 'Customer VPA')} className="px-2 py-1 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-700">
+                        Copy
+                      </button>
+                    )}
+                  </div>
+                  <div className="rounded-lg bg-slate-100 border border-slate-200 p-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-slate-600 uppercase">Bank Txn ID</div>
+                      <div className="font-mono font-bold text-slate-900 truncate">{r.bankTxnId || '—'}</div>
+                    </div>
+                    {r.bankTxnId && (
+                      <button onClick={() => handleCopy(r.bankTxnId, 'Bank Txn ID')} className="px-2 py-1 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700">
+                        Copy
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 pt-1">
+                  <div><strong>Order ID:</strong> <span className="font-mono">{r.orderId || r.primaryId || '—'}</span></div>
+                  <div><strong>Ext Serial:</strong> <span className="font-mono">{r.extSerial || '—'}</span></div>
+                  <div><strong>Source POS:</strong> {r.sourceDisp} ({r.rawPos})</div>
+                  <div><strong>Assigned:</strong> {assigned ? `${assigned.dsm} · S${assigned.shift}` : 'Unassigned'}</div>
+                  {credit && <div className="col-span-2 text-amber-800"><strong>Credit Tag:</strong> {credit.partyName} ({credit.receiptType})</div>}
+                  {r.movedFrom && <div className="col-span-2 text-sky-800"><strong>Moved From:</strong> {r.movedFrom.dispId}{r.movedFrom.dsm ? ` (${r.movedFrom.dsm})` : ''}</div>}
+                </div>
+
+                {showRaw && r.rawCsv && (
+                  <pre className="mt-2 p-2.5 rounded-lg bg-slate-900 text-slate-100 text-[10px] overflow-x-auto max-h-48">
+                    {JSON.stringify(r.rawCsv, null, 2)}
+                  </pre>
+                )}
+              </div>
+            </td>
+          </tr>
+        );
+      }
+
+      // =========================================================================
+      // RENDER
+      // =========================================================================
+      return (
+        <div className="min-h-screen flex flex-col bg-slate-100">
+          {/* HEADER */}
+          <header className="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-extrabold text-sm shadow-inner">
+                  PR
+                </div>
+                <div>
+                  <h1 className="text-base sm:text-lg font-bold leading-tight">
+                    Paytm Dispenser &amp; Shift Reconciler
+                  </h1>
+                  <p className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+                    <span>Ajanta Fill N Fly &bull; {rows.length} txns loaded</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      cloudStatus === 'synced'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : cloudStatus === 'saving'
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-500/40'
+                        : cloudStatus === 'connecting'
+                        ? 'bg-sky-500/20 text-sky-200 border-sky-500/40'
+                        : 'bg-rose-500/20 text-rose-200 border-rose-500/40'
+                    }`}>
+                      {cloudStatus === 'synced' && '● Cloud Synced'}
+                      {cloudStatus === 'saving' && '↻ Syncing...'}
+                      {cloudStatus === 'connecting' && '○ Connecting...'}
+                      {cloudStatus === 'offline' && '○ Local Session (No Cloud Config)'}
+                      {cloudStatus === 'error' && '⚠ Sync Error'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={csvInputRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => csvInputRef.current?.click()}
+                  className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5"
+                >
+                  <span>↑</span> Upload CSV / XLSX
+                </button>
+                <button
+                  onClick={handleBackup}
+                  className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs sm:text-sm font-medium transition"
+                  title="Download JSON Backup"
+                >
+                  ↓ Backup
+                </button>
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".json"
+                  onChange={handleRestore}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => restoreInputRef.current?.click()}
+                  className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs sm:text-sm font-medium transition"
+                  title="Restore JSON Backup"
+                >
+                  ↑ Restore
+                </button>
+              </div>
+            </div>
+
+            {/* NAVIGATION TABS */}
+            <div className="bg-slate-800/80 border-t border-slate-700/80">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
+                {[
+                  { id: 'reconcile', label: 'Reconcile' },
+                  { id: 'unassigned', label: `PAYTM_POS / Other POS (${unassignedRows.length})`, badge: paytmPosStats.count > 0 ? `${paytmPosStats.count} PAYTM_POS` : null },
+                  { id: 'history', label: `History / Shifts (${assignments.length})` },
+                  { id: 'txnhistory', label: 'Txn & Summary History' },
+                  { id: 'credit', label: `Credit Customers (${creditEntries.length})` },
+                  { id: 'tally', label: 'Monthly Bank Tally' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-4 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 transition flex items-center gap-2 ${
+                      activeTab === tab.id
+                        ? 'border-indigo-400 text-white bg-slate-900/40'
+                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                    {tab.badge && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </header>
+
+          {/* TOAST NOTIFICATION */}
+          {toast && (
+            <div className="fixed bottom-4 right-4 z-50 max-w-md">
+              <div
+                className={`px-4 py-3 rounded-xl shadow-lg text-sm font-medium border flex items-center justify-between gap-3 ${
+                  toast.type === 'error'
+                    ? 'bg-rose-600 text-white border-rose-500'
+                    : toast.type === 'info'
+                    ? 'bg-slate-800 text-white border-slate-700'
+                    : 'bg-emerald-600 text-white border-emerald-500'
+                }`}
+              >
+                <span>{toast.msg}</span>
+                {toast.actionLabel && toast.onAction && (
+                  <button
+                    onClick={() => { toast.onAction(); setToast(null); }}
+                    className="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold whitespace-nowrap transition"
+                  >
+                    {toast.actionLabel}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* MAIN CONTENT */}
+          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+            {/* =============================================================== */}
+            {/* TAB: HISTORY / SHIFTS                                           */}
+            {/* =============================================================== */}
+            {activeTab === 'history' && (
+              <div className="space-y-4">
+                {hisaabDatesList.length > 0 && (
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800">Finalize Hisaab Dates</h3>
+                      <p className="text-xs text-slate-500">
+                        Once finalized, shifts and transactions for that date are permanently locked against deletion or edits (View stays active).
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {hisaabDatesList.map(dk => {
+                        const locked = isDateFinalized(dk);
+                        const confirming = confirmFinalizeDate === dk;
+                        if (locked) {
+                          return (
+                            <span
+                              key={dk}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <span>🔒</span> {fmtDateDisplay(dk)} Finalized
+                            </span>
+                          );
+                        }
+                        if (confirming) {
+                          return (
+                            <div key={dk} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-400 text-xs">
+                              <span className="font-semibold text-amber-950">Lock {fmtDateDisplay(dk)}?</span>
+                              <button
+                                onClick={() => handleFinalizeDate(dk)}
+                                className="px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                onClick={() => setConfirmFinalizeDate(null)}
+                                className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-semibold"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          );
+                        }
+                        return (
+                          <button
+                            key={dk}
+                            onClick={() => setConfirmFinalizeDate(dk)}
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-800 hover:text-indigo-700 border border-slate-300 hover:border-indigo-400 text-xs font-semibold transition"
+                          >
+                            Finalize {fmtDateDisplay(dk)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Saved Shift History</h2>
+                      <p className="text-xs text-slate-500">
+                        Review all assigned shifts. Deleting an open shift returns its transactions to Unassigned and resets 1st Txn.
+                      </p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-600">{assignments.length} shift(s)</div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Hisaab Date</th>
+                          <th className="py-2.5 px-3 font-bold">DSM</th>
+                          <th className="py-2.5 px-3 font-bold">Dispenser</th>
+                          <th className="py-2.5 px-3 font-bold">Shift</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Txns</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Total Paytm ₹</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {assignments.length === 0 && (
+                          <tr>
+                            <td colSpan="7" className="py-10 text-center text-slate-400">
+                              No shifts saved yet.
+                            </td>
+                          </tr>
+                        )}
+                        {assignments.map(a => {
+                          const sRows = rows.filter(r => (a.rowIds || []).includes(r.id));
+                          const totalPaytm = sRows.reduce((sum, r) => sum + r.amount, 0);
+                          const shiftCredit = sRows.filter(r => !!creditByRowId[r.id]).reduce((sum, r) => sum + r.amount, 0);
+                          const locked = isDateFinalized(a.hisaabDate);
+                          return (
+                            <tr key={a.id} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(a.hisaabDate)}</td>
+                              <td className="py-2.5 px-3 font-bold text-slate-900">{a.dsm}</td>
+                              <td className="py-2.5 px-3">{DISP_MAP[a.dispId]?.short || a.dispId}</td>
+                              <td className="py-2.5 px-3">Shift {a.shift}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums">{(a.rowIds || []).length}</td>
+                              <td className="py-2.5 px-3 text-right font-bold tabular-nums text-indigo-700">
+                                <div>{fmtINR(totalPaytm)}</div>
+                                {shiftCredit > 0 && (
+                                  <div className="text-[10px] font-semibold text-amber-700">
+                                    Incl. {fmtINR(shiftCredit)} Credit
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                {locked ? (
+                                  <span className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                    🔒 Finalized
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => handleDeleteShift(a.id)}
+                                    className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold hover:bg-rose-100"
+                                  >
+                                    Delete Shift
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB: TXN & SUMMARY HISTORY                                      */}
+            {/* =============================================================== */}
+            {activeTab === 'txnhistory' && (
+              <div className="space-y-4">
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">All-Dates Daily DSM Summary</h2>
+                      <p className="text-xs text-slate-500">Historical summary across all Hisaab dates.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={historyDateFilter}
+                        onChange={e => setHistoryDateFilter(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                      >
+                        <option value="all">All Dates</option>
+                        {hisaabDatesList.map(dk => (
+                          <option key={dk} value={dk}>{fmtDateDisplay(dk)}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={historyDispFilter}
+                        onChange={e => setHistoryDispFilter(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                      >
+                        <option value="all">All Dispensers</option>
+                        {DISPENSERS.map(d => (
+                          <option key={d.id} value={d.id}>{d.short}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Hisaab Date</th>
+                          <th className="py-2.5 px-3 font-bold">DSM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Disp + TID</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Bays</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Before 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">After 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Credit (Add)</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Total DSM Paytm</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {dailyDsmSummary.filter(row => historyDateFilter === 'all' || row.hisaabDate === historyDateFilter).length === 0 && (
+                          <tr>
+                            <td colSpan="8" className="py-8 text-center text-slate-400">
+                              No historical DSM summaries match the current filter.
+                            </td>
+                          </tr>
+                        )}
+                        {dailyDsmSummary
+                          .filter(row => historyDateFilter === 'all' || row.hisaabDate === historyDateFilter)
+                          .map((row, idx) => (
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(row.hisaabDate)}</td>
+                              <td className="py-2.5 px-3 font-bold text-slate-900">{row.dsm}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums">{fmtINR(row.dispTidTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-purple-700 font-medium">{fmtINR(row.bayTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{fmtINR(row.before12)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-sky-700">{fmtINR(row.after12)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-amber-700 font-medium">{fmtINR(row.creditTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums font-extrabold text-indigo-700">
+                                {fmtINR(row.dispTidTotal + row.bayTotal)}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Assigned Transaction History ({assignedTxnHistory.length})</h2>
+                      <p className="text-xs text-slate-500">All transactions already assigned to a DSM shift.</p>
+                    </div>
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      placeholder="Search RRN, VPA, Bank ID, amount, DSM..."
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Time</th>
+                          <th className="py-2.5 px-3 font-bold">Dispenser / POS</th>
+                          <th className="py-2.5 px-3 font-bold">DSM / Shift</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Amount</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {assignedTxnHistory.length === 0 && (
+                          <tr>
+                            <td colSpan="5" className="py-8 text-center text-slate-400">
+                              No assigned transactions match the current filters.
+                            </td>
+                          </tr>
+                        )}
+                        {assignedTxnHistory.map(r => {
+                          const assigned = rowAssignmentMap[r.id];
+                          const isExpanded = expandedRowId === r.id;
+                          return (
+                            <React.Fragment key={r.id}>
+                              <tr className="hover:bg-slate-50">
+                                <td className="py-2 px-3 whitespace-nowrap tabular-nums">{r.displayTime}</td>
+                                <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px]">
+                                  {DISP_MAP[r.dispId]?.short || r.dispId} ({r.rawPos})
+                                </td>
+                                <td className="py-2 px-3 whitespace-nowrap font-bold text-emerald-800">
+                                  {assigned?.dsm} &bull; S{assigned?.shift} ({fmtDateDisplay(assigned?.hisaabDate)})
+                                </td>
+                                <td className="py-2 px-3 text-right font-bold tabular-nums">{fmtINR(r.amount)}</td>
+                                <td className="py-2 px-3 text-right">
+                                  <button
+                                    onClick={() => setExpandedRowId(isExpanded ? null : r.id)}
+                                    className="px-2 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200"
+                                  >
+                                    {isExpanded ? 'Hide' : 'View'}
+                                  </button>
+                                </td>
+                              </tr>
+                              {isExpanded && renderCompleteViewDrawer(r, 5)}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB: RECONCILE                                                  */}
+            {/* =============================================================== */}
+            {activeTab === 'reconcile' && (
+              <>
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Top Reconciliation Summary
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold border border-indigo-200">
+                        {DISP_MAP[selectedDisp]?.label}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200">
+                        Auto Shift {rangeInfo.effectiveShift} {shiftOverride ? '(Manual)' : '(Auto)'}
+                      </span>
+                      {rangeInfo.startDateKey && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
+                          Hisaab: {fmtDateDisplay(rangeInfo.startDateKey)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-semibold text-slate-600">DSM Claimed ₹</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={dsmClaimed}
+                        onChange={e => setDsmClaimed(e.target.value)}
+                        placeholder="0.00"
+                        className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      {hasClaimed && (
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums ${
+                            Math.abs(claimDiff) < 0.01
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : claimDiff > 0
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          Diff: {claimDiff >= 0 ? '+' : ''}{fmtINR(claimDiff)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div className="rounded-xl bg-indigo-600 text-white p-3 shadow-sm">
+                      <div className="text-[11px] font-semibold text-indigo-100 uppercase">Total DSM Paytm</div>
+                      <div className="text-base sm:text-lg font-extrabold tabular-nums mt-0.5">
+                        {fmtINR(rangeInfo.grossTotal)}
+                      </div>
+                      <div className="text-[11px] text-indigo-100">{rangeInfo.effectiveRows.length} txns selected</div>
+                    </div>
+
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+                      <div className="text-[11px] font-semibold text-amber-700 uppercase">Credit Receipts (Add)</div>
+                      <div className="text-base sm:text-lg font-bold text-amber-800 tabular-nums mt-0.5">
+                        {fmtINR(rangeInfo.creditTotal)}
+                      </div>
+                      <div className="text-[11px] text-amber-700">{rangeInfo.creditRowsInRange.length} tagged &bull; Add to Hisaab</div>
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase">Fuel-Only Paytm</div>
+                      <div className="text-base sm:text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                        {fmtINR(rangeInfo.fuelOnlyTotal)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">Excl. credit receipts</div>
+                    </div>
+
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+                      <div className="text-[11px] font-semibold text-emerald-700 uppercase">Before 12 AM</div>
+                      <div className="text-base sm:text-lg font-bold text-emerald-800 tabular-nums mt-0.5">
+                        {fmtINR(rangeInfo.before12Total)}
+                      </div>
+                      <div className="text-[11px] text-emerald-700">Calendar date start</div>
+                    </div>
+
+                    <div className="rounded-xl bg-sky-50 border border-sky-200 p-3">
+                      <div className="text-[11px] font-semibold text-sky-700 uppercase">After 12 AM</div>
+                      <div className="text-base sm:text-lg font-bold text-sky-800 tabular-nums mt-0.5">
+                        {fmtINR(rangeInfo.after12Total)}
+                      </div>
+                      <div className="text-[11px] text-sky-700">Next day 00:00+</div>
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase">Moved In / Out</div>
+                      <div className="text-xs font-bold text-emerald-700 tabular-nums mt-1">
+                        In: {rangeInfo.movedInRows.length} ({fmtINR(rangeInfo.movedInTotal)})
+                      </div>
+                      <div className="text-xs font-bold text-rose-700 tabular-nums mt-0.5">
+                        Out: {rangeInfo.movedOutRows.length} ({fmtINR(rangeInfo.movedOutTotal)})
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="flex flex-wrap gap-2">
+                  {DISPENSERS.map(d => {
+                    const active = selectedDisp === d.id;
+                    const unassignedCount = rows.filter(r => r.dispId === d.id && !rowAssignmentMap[r.id]).length;
+                    return (
+                      <button
+                        key={d.id}
+                        onClick={() => setSelectedDisp(d.id)}
+                        className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-2 ${
+                          active
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                        }`}
+                      >
+                        <span>{d.short}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                            active
+                              ? unassignedCount > 0 ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'
+                              : unassignedCount > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {unassignedCount}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    onClick={() => setActiveTab('unassigned')}
+                    className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-2 ${
+                      otherPosStats.count > 0
+                        ? 'bg-amber-50 text-amber-950 border-amber-400 hover:bg-amber-100'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                    }`}
+                  >
+                    <span>PAYTM_POS</span>
+                    <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                      otherPosStats.count > 0 ? 'bg-amber-500 text-slate-950' : 'bg-slate-100 text-slate-500'
+                    }`}>
+                      {otherPosStats.count}
+                    </span>
+                    <span className="text-[11px] font-bold tabular-nums opacity-90">
+                      {fmtINR(otherPosStats.total)}
+                    </span>
+                  </button>
+                </section>
+
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div className="md:col-span-3">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] font-bold text-slate-500 uppercase">DSM Name</label>
+                        <button
+                          type="button"
+                          onClick={() => setShowDsmManager(prev => !prev)}
+                          className="text-[11px] font-bold text-indigo-600 hover:underline"
+                        >
+                          {showDsmManager ? 'Close' : '+ Add / Delete'}
+                        </button>
+                      </div>
+                      <select
+                        value={selectedDsm}
+                        onChange={e => { setSelectedDsm(e.target.value); setCustomDsm(''); }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        {dsmRoster.length === 0 ? (
+                          <option value="">No DSMs added yet</option>
+                        ) : (
+                          dsmRoster.map(name => (
+                            <option key={name} value={name}>{name}</option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Or Custom DSM</label>
+                      <input
+                        type="text"
+                        value={customDsm}
+                        onChange={e => setCustomDsm(e.target.value)}
+                        placeholder="Optional..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Hisaab Date (8AM→8AM)</label>
+                      <input
+                        type="date"
+                        value={hisaabDateInput}
+                        onChange={e => setHisaabDateInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Shift (Auto-Detected)</label>
+                      <div className="flex rounded-lg border border-slate-300 overflow-hidden">
+                        <button
+                          onClick={() => setShiftOverride(1)}
+                          className={`flex-1 py-2 text-xs font-bold transition ${rangeInfo.effectiveShift === 1 ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                        >
+                          Shift 1
+                        </button>
+                        <button
+                          onClick={() => setShiftOverride(2)}
+                          className={`flex-1 py-2 text-xs font-bold transition ${rangeInfo.effectiveShift === 2 ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                        >
+                          Shift 2
+                        </button>
+                      </div>
+                    </div>
+                    <div className="md:col-span-3 flex gap-2">
+                      <button
+                        onClick={() => handleAssignShift(false)}
+                        disabled={!rangeInfo.effectiveRows.length || isDateFinalized(rangeInfo.startDateKey)}
+                        className="flex-1 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white text-sm font-bold shadow-sm transition"
+                      >
+                        {isDateFinalized(rangeInfo.startDateKey)
+                          ? '🔒 Date Finalized'
+                          : `Assign Shift (${rangeInfo.effectiveRows.length})`}
+                      </button>
+                      <button
+                        onClick={() => { setLastTxnId(null); setExcludedIds([]); }}
+                        className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+
+                  {showDsmManager && (
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={newDsmInput}
+                          onChange={e => setNewDsmInput(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') handleAddDsm(); }}
+                          placeholder="Enter DSM name..."
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddDsm}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+                        >
+                          Add DSM
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {dsmRoster.length === 0 ? (
+                          <span className="text-xs text-slate-400">No DSMs added yet. Add a name above.</span>
+                        ) : (
+                          dsmRoster.map(name => (
+                            <span
+                              key={name}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800"
+                            >
+                              {name}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDsm(name)}
+                                className="text-rose-500 hover:text-rose-700 font-bold"
+                                title={`Delete ${name}`}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {duplicateWarning && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs sm:text-sm text-amber-900">
+                        <strong>Duplicate Shift Detected:</strong> {duplicateWarning.dsm} already has a shift on{' '}
+                        {fmtDateDisplay(duplicateWarning.hisaabDate)} ({DISP_MAP[duplicateWarning.dispId]?.short}).
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleAssignShift(true)}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition"
+                        >
+                          Merge into existing shift
+                        </button>
+                        <button
+                          onClick={() => setDuplicateWarning(null)}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 text-xs font-semibold"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* HANDOVER RANGE TABLE (Z -> A, NEWEST ON TOP) */}
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">
+                        {DISP_MAP[selectedDisp]?.label} Transactions (Z→A, Newest on Top)
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Completed shift rows are hidden by default. First Txn is auto-picked after the last assigned handover. Click <strong>Set Last</strong> to complete the shift or <strong>View</strong> for full UPI details.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignedInReconcile(prev => !prev)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                          showAssignedInReconcile
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {showAssignedInReconcile ? 'Hide Completed Txns' : 'Show Completed Txns'}
+                      </button>
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        placeholder="Search RRN, VPA, Bank ID, amount, DSM..."
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 uppercase tracking-wider text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Time (CSV Clock)</th>
+                          <th className="py-2.5 px-3 font-bold">POS / TID</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Amount</th>
+                          <th className="py-2.5 px-3 font-bold">Status / Attribution</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Quick Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredDispRows.length === 0 && (
+                          <tr>
+                            <td colSpan="5" className="py-10 text-center text-slate-400 text-sm">
+                              No unassigned transactions for {DISP_MAP[selectedDisp]?.label}. Toggle <strong>Show Completed Txns</strong> or open <strong>Txn &amp; Summary History</strong>.
+                            </td>
+                          </tr>
+                        )}
+                        {filteredDispRows.map(r => {
+                          const assigned = rowAssignmentMap[r.id];
+                          const credit = creditByRowId[r.id];
+                          const locked = isRowLocked(r);
+                          const isFirst = r.id === firstTxnId;
+                          const isLast = r.id === lastTxnId;
+                          const isInRange = rangeIdSet.has(r.id);
+                          const isExcluded = excludedIds.includes(r.id);
+                          const isMovedOut = r.sourceDisp === selectedDisp && r.dispId !== selectedDisp;
+                          const isMovedIn = r.movedFrom && r.movedFrom.dispId !== selectedDisp && r.dispId === selectedDisp;
+                          const isExpanded = expandedRowId === r.id;
+
+                          let rowBg = 'bg-white hover:bg-slate-50';
+                          if (credit) rowBg = 'bg-amber-50/90 hover:bg-amber-100/70';
+                          else if (isMovedOut) rowBg = 'bg-rose-50/60 text-slate-400';
+                          else if (isExcluded) rowBg = 'bg-slate-100 text-slate-400 line-through';
+                          else if (isInRange) rowBg = 'bg-indigo-50/80 hover:bg-indigo-100/70';
+                          else if (assigned) rowBg = 'bg-emerald-50/40';
+
+                          return (
+                            <React.Fragment key={r.id}>
+                              <tr className={`${rowBg} transition`}>
+                                <td className="py-2 px-3 whitespace-nowrap tabular-nums font-medium">
+                                  <div>{r.displayTime}</div>
+                                  <div className="text-[10px] text-slate-400">{r.requestType || 'TXN'}</div>
+                                </td>
+                                <td className="py-2 px-3 whitespace-nowrap">
+                                  <span className="font-mono text-[11px] text-slate-700">{r.rawPos}</span>
+                                  {r.isBay && (
+                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
+                                      BAY
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3 whitespace-nowrap text-right font-bold tabular-nums text-slate-900">
+                                  {fmtINR(r.amount)}
+                                </td>
+                                <td className="py-2 px-3">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {isFirst && (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
+                                        1st Txn
+                                      </span>
+                                    )}
+                                    {isLast && (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                                        Last Txn
+                                      </span>
+                                    )}
+                                    {credit && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">
+                                        CREDIT: {credit.partyName}
+                                      </span>
+                                    )}
+                                    {isMovedIn && (
+                                      <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-semibold">
+                                        Moved from {DISP_MAP[r.movedFrom.dispId]?.short || r.movedFrom.dispId}
+                                        {r.movedFrom.dsm ? ` / ${r.movedFrom.dsm}` : ''}
+                                      </span>
+                                    )}
+                                    {isMovedOut && (
+                                      <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-semibold">
+                                        Moved to {DISP_MAP[r.dispId]?.short || r.dispId}
+                                      </span>
+                                    )}
+                                    {assigned && !isMovedOut && (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                        {assigned.dsm} &bull; S{assigned.shift} ({fmtDateDisplay(assigned.hisaabDate)})
+                                      </span>
+                                    )}
+                                    {!assigned && !isMovedOut && !isExcluded && !credit && (
+                                      <span className="text-[10px] text-slate-400">Unassigned</span>
+                                    )}
+                                    {isExcluded && (
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">
+                                        Skipped
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3 whitespace-nowrap text-right">
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      onClick={() => setExpandedRowId(isExpanded ? null : r.id)}
+                                      className={`px-2 py-1 rounded text-[10px] font-bold border transition ${
+                                        isExpanded ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                                      }`}
+                                    >
+                                      {isExpanded ? 'Hide' : 'View'}
+                                    </button>
+                                    {locked ? (
+                                      <span className="px-2 py-1 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        🔒 Locked
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {!assigned && !isMovedOut && (
+                                          <>
+                                            <button
+                                              onClick={() => {
+                                                setFirstTxnId(r.id);
+                                                setHisaabDateInput(r.dateKey);
+                                              }}
+                                              className={`px-2 py-1 rounded text-[10px] font-bold border transition ${
+                                                isFirst ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-indigo-50'
+                                              }`}
+                                            >
+                                              Set 1st
+                                            </button>
+                                            <button
+                                              onClick={() => setLastTxnId(r.id)}
+                                              className={`px-2 py-1 rounded text-[10px] font-bold border transition ${
+                                                isLast ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                                              }`}
+                                            >
+                                              Set Last
+                                            </button>
+                                            <button
+                                              onClick={() => toggleExcludeRow(r.id)}
+                                              className="px-2 py-1 rounded text-[10px] font-semibold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100"
+                                            >
+                                              {isExcluded ? 'Include' : 'Skip'}
+                                            </button>
+                                          </>
+                                        )}
+                                        {!isMovedOut && (
+                                          <button
+                                            onClick={() => { setMoveModalRow(r); setMoveDateFilter(r.dateKey); }}
+                                            className="px-2 py-1 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100"
+                                          >
+                                            Move
+                                          </button>
+                                        )}
+                                        {r.movedFrom && (
+                                          <button
+                                            onClick={() => handleUndoMove(r)}
+                                            className="px-2 py-1 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                                          >
+                                            Undo Move
+                                          </button>
+                                        )}
+                                        {credit ? (
+                                          <button
+                                            onClick={() => handleUndoCredit(r.id)}
+                                            className="px-2 py-1 rounded text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200"
+                                          >
+                                            Undo Credit
+                                          </button>
+                                        ) : (
+                                          !isMovedOut && (
+                                            <button
+                                              onClick={() => { setCreditModalRow(r); setCreditPartyName(''); }}
+                                              className="px-2 py-1 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                                            >
+                                              Credit
+                                            </button>
+                                          )
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                              {isExpanded && renderCompleteViewDrawer(r, 5)}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                {/* DAILY DSM SUMMARY (LATEST HISAAB DATE ONLY) */}
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">
+                        Daily DSM Summary {latestHisaabDate ? `(${fmtDateDisplay(latestHisaabDate)})` : '(Latest Hisaab Date)'}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Showing only the latest Hisaab date here to keep the view fast. Open <strong>Txn &amp; Summary History</strong> for all past dates.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('txnhistory')}
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold transition"
+                    >
+                      View All History →
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Hisaab Date</th>
+                          <th className="py-2.5 px-3 font-bold">DSM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Disp + TID</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Bays</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Before 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">After 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Credit (Add)</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Total DSM Paytm</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activeDailyDsmSummary.length === 0 && (
+                          <tr>
+                            <td colSpan="8" className="py-8 text-center text-slate-400">
+                              No shifts assigned yet.
+                            </td>
+                          </tr>
+                        )}
+                        {activeDailyDsmSummary.map((row, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(row.hisaabDate)}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{row.dsm}</td>
+                            <td className="py-2.5 px-3 text-right tabular-nums">{fmtINR(row.dispTidTotal)}</td>
+                            <td className="py-2.5 px-3 text-right tabular-nums text-purple-700 font-medium">{fmtINR(row.bayTotal)}</td>
+                            <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{fmtINR(row.before12)}</td>
+                            <td className="py-2.5 px-3 text-right tabular-nums text-sky-700">{fmtINR(row.after12)}</td>
+                            <td className="py-2.5 px-3 text-right tabular-nums text-amber-700 font-medium">{fmtINR(row.creditTotal)}</td>
+                            <td className="py-2.5 px-3 text-right tabular-nums font-extrabold text-indigo-700">
+                              {fmtINR(row.dispTidTotal + row.bayTotal)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB: PAYTM_POS / OTHER POS                                      */}
+            {/* =============================================================== */}
+            {activeTab === 'unassigned' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-amber-50 border-2 border-amber-400 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-xs font-extrabold">
+                        PAYTM_POS / OTHER POS
+                      </span>
+                      <h2 className="text-sm sm:text-base font-bold text-amber-950">
+                        Standalone Terminal Entries (Not Assigned to Dispenser)
+                      </h2>
+                    </div>
+                    <p className="text-xs text-amber-800 mt-1">
+                      Cross-check UPI payments using <strong>RRN</strong> (primary), <strong>Customer VPA</strong>, and <strong>Bank Transaction ID</strong>. Included in Monthly Bank Tally.
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-semibold text-amber-800">{otherPosStats.count} txn(s)</div>
+                    <div className="text-xl font-extrabold text-amber-950 tabular-nums">{fmtINR(otherPosStats.total)}</div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+                    <h3 className="text-sm font-bold text-slate-800">Unassigned / Other POS Entries</h3>
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      placeholder="Search RRN, VPA, Bank ID, amount..."
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-64 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Time</th>
+                          <th className="py-2.5 px-3 font-bold">POS_ID / Flags</th>
+                          <th className="py-2.5 px-3 font-bold">RRN / VPA / Bank ID</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Amount</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredUnassignedRows.length === 0 && (
+                          <tr>
+                            <td colSpan="5" className="py-10 text-center text-slate-400">
+                              No PAYTM_POS or Other POS entries found.
+                            </td>
+                          </tr>
+                        )}
+                        {filteredUnassignedRows.map(r => {
+                          const isExpanded = expandedRowId === r.id;
+                          const locked = isRowLocked(r);
+                          return (
+                            <React.Fragment key={r.id}>
+                              <tr className={r.isPaytmPos ? 'bg-amber-50 hover:bg-amber-100/70' : 'hover:bg-slate-50'}>
+                                <td className="py-2.5 px-3 whitespace-nowrap tabular-nums font-medium">{r.displayTime}</td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-mono text-[11px] font-semibold text-slate-800">{r.rawPos || '—'}</div>
+                                  <div className="flex flex-wrap gap-1 mt-0.5">
+                                    {r.isPaytmPos && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">
+                                        PAYTM_POS
+                                      </span>
+                                    )}
+                                    {creditByRowId[r.id] && (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                                        CREDIT: {creditByRowId[r.id].partyName}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-3 font-mono text-[11px]">
+                                  <div><strong className="text-indigo-700">RRN:</strong> {r.rrn || '—'}</div>
+                                  <div><strong className="text-emerald-700">VPA:</strong> {r.customerVpa || '—'}</div>
+                                  <div className="text-slate-500"><strong>Bank:</strong> {r.bankTxnId || '—'}</div>
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-bold tabular-nums text-slate-900">{fmtINR(r.amount)}</td>
+                                <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                                  <button
+                                    onClick={() => setExpandedRowId(isExpanded ? null : r.id)}
+                                    className={`px-2 py-1 rounded text-[10px] font-bold border transition ${
+                                      isExpanded ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    {isExpanded ? 'Hide' : 'View'}
+                                  </button>
+                                  {locked ? (
+                                    <span className="px-2 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                      🔒 Locked
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <button
+                                        onClick={() => { setMoveModalRow(r); setMoveDateFilter(r.dateKey); }}
+                                        className="px-2 py-1 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold hover:bg-sky-100"
+                                      >
+                                        Move
+                                      </button>
+                                      {creditByRowId[r.id] ? (
+                                        <button
+                                          onClick={() => handleUndoCredit(r.id)}
+                                          className="px-2 py-1 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold hover:bg-amber-200"
+                                        >
+                                          Undo Credit
+                                        </button>
+                                      ) : (
+                                        <button
+                                          onClick={() => { setCreditModalRow(r); setCreditPartyName(''); }}
+                                          className="px-2 py-1 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold hover:bg-amber-200"
+                                        >
+                                          Credit
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </td>
+                              </tr>
+                              {isExpanded && renderCompleteViewDrawer(r, 5)}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB: CREDIT CUSTOMERS                                           */}
+            {/* =============================================================== */}
+            {activeTab === 'credit' && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-800">Credit Customer Bulk Paytm Receipts</h2>
+                    <p className="text-xs text-slate-500">
+                      Tracked for party ledger &amp; added to DSM daily hisaab alongside Total DSM Paytm, while staying in Monthly Bank Tally.
+                    </p>
+                  </div>
+                  <div className="text-sm font-extrabold text-amber-800 tabular-nums">
+                    Total: {fmtINR(creditEntries.reduce((s, c) => s + c.amount, 0))}
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                      <tr>
+                        <th className="py-2.5 px-3 font-bold">Date / Time</th>
+                        <th className="py-2.5 px-3 font-bold">Party Name</th>
+                        <th className="py-2.5 px-3 font-bold">Type</th>
+                        <th className="py-2.5 px-3 font-bold">Dispenser / DSM</th>
+                        <th className="py-2.5 px-3 font-bold text-right">Amount</th>
+                        <th className="py-2.5 px-3 font-bold text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {creditEntries.length === 0 && (
+                        <tr>
+                          <td colSpan="6" className="py-10 text-center text-slate-400">
+                            No credit customer receipts tagged yet.
+                          </td>
+                        </tr>
+                      )}
+                      {creditEntries.map(c => {
+                        const targetRow = rows.find(r => r.id === c.rowId);
+                        const locked = targetRow ? isRowLocked(targetRow) : isDateFinalized(c.dateKey);
+                        return (
+                          <tr key={c.id} className="hover:bg-amber-50/40">
+                            <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">{c.sortVal}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{c.partyName}</td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
+                                {c.receiptType || 'bulk'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">
+                              {DISP_MAP[c.dispId]?.short || c.dispId}
+                              {c.linkedDsm ? ` • ${c.linkedDsm}` : ''}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold tabular-nums">{fmtINR(c.amount)}</td>
+                            <td className="py-2.5 px-3 text-right">
+                              {locked ? (
+                                <span className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                  🔒 Locked
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handleUndoCredit(c.rowId)}
+                                  className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold hover:bg-rose-100"
+                                >
+                                  Undo
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB: MONTHLY BANK TALLY                                         */}
+            {/* =============================================================== */}
+            {activeTab === 'tally' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-4 text-xs sm:text-sm text-indigo-950">
+                  <strong>Paytm 12 AM → 12 AM Bank Payout Formula:</strong> Expected Paytm Bank Transfer for Date <em>D</em> ={' '}
+                  <strong>Hisaab (D − 1) After 12 AM + Hisaab (D) Before 12 AM</strong>. Includes DSM Shift Paytm, carved-out Credit Customer receipts, and highlighted PAYTM_POS entries.
+                </div>
+
+                {monthlyBankTally.length > 0 && monthlyBankTally.some(d => d.prevAfter12 === 0 && d.todayBefore12 > 0) && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-900">
+                    <strong>Carryover Note:</strong> Some dates show ₹0.00 in <em>Prev. After 12 AM</em>. If you restored a cleaned backup, prior-date rows may have been intentionally removed from the starting baseline.
+                  </div>
+                )}
+
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Bank Payout Date</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Prev. After 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Today Before 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">DSM Fuel Paytm</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Credit Receipts</th>
+                          <th className="py-2.5 px-3 font-bold text-right">PAYTM_POS</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Unassigned</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Expected Bank Credit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {monthlyBankTally.length === 0 && (
+                          <tr>
+                            <td colSpan="8" className="py-10 text-center text-slate-400">
+                              Upload a CSV/XLSX to see Monthly Bank Tally.
+                            </td>
+                          </tr>
+                        )}
+                        {monthlyBankTally.map(d => {
+                          const unassignedAll = d.unassignedDispTotal + d.otherUnassignedTotal;
+                          const totalExpected = d.dsmTotal + d.creditTotal + d.paytmPosTotal + unassignedAll;
+                          return (
+                            <tr key={d.dateKey} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-bold whitespace-nowrap">
+                                {fmtDateDisplay(d.dateKey)}
+                                {isDateFinalized(d.dateKey) && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                    🔒
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-sky-700">{fmtINR(d.prevAfter12)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{fmtINR(d.todayBefore12)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums font-medium">{fmtINR(d.dsmTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-amber-700 font-medium">{fmtINR(d.creditTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-amber-900 font-semibold">{fmtINR(d.paytmPosTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-slate-500">{fmtINR(unassignedAll)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums font-extrabold text-indigo-700 text-sm">
+                                {fmtINR(totalExpected)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* MODAL: VISUAL MOVE PAYMENT */}
+          {moveModalRow && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Move Payment — {fmtINR(moveModalRow.amount)}</h3>
+                    <p className="text-xs text-slate-500">
+                      {moveModalRow.displayTime} &bull; Original POS: {moveModalRow.rawPos}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setMoveModalRow(null)}
+                    className="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-600 font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-5">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Move to Dispenser (Unassigned Pool)</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {DISPENSERS.map(d => (
+                        <button
+                          key={d.id}
+                          onClick={() => handleMoveToDispenserUnassigned(d.id)}
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-indigo-50 hover:border-indigo-400 text-xs font-semibold transition"
+                        >
+                          {d.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-xs font-bold uppercase text-slate-500">Move to Existing DSM Shift</h4>
+                      <button
+                        onClick={() => setMoveDateFilter(moveDateFilter === 'all' ? moveModalRow.dateKey : 'all')}
+                        className="text-xs font-semibold text-indigo-600 hover:underline"
+                      >
+                        {moveDateFilter === 'all' ? `Filter to ${fmtDateDisplay(moveModalRow.dateKey)}` : 'Show all dates'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {assignments
+                        .filter(a => !isDateFinalized(a.hisaabDate) && (moveDateFilter === 'all' || a.hisaabDate === moveDateFilter))
+                        .map(a => (
+                          <button
+                            key={a.id}
+                            onClick={() => handleMoveToShift(a)}
+                            className="text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/50 transition"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-900 text-sm">{a.dsm}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                {DISP_MAP[a.dispId]?.short} &bull; S{a.shift}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-1">
+                              Hisaab: {fmtDateDisplay(a.hisaabDate)} &bull; {a.rowIds.length} txns
+                            </div>
+                          </button>
+                        ))}
+                      {assignments.filter(a => !isDateFinalized(a.hisaabDate) && (moveDateFilter === 'all' || a.hisaabDate === moveDateFilter)).length === 0 && (
+                        <div className="col-span-2 text-center py-4 text-xs text-slate-400 border border-dashed border-slate-300 rounded-xl">
+                          No open DSM shifts found for this filter. Try &ldquo;Show all dates&rdquo; or move to a dispenser above.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL: VIEW SKIPPED DUPLICATES */}
+          {showSkippedModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Skipped Duplicate Entries ({skippedModalItems.length})</h3>
+                    <p className="text-xs text-slate-500">These rows were automatically omitted during CSV/XLSX upload.</p>
+                  </div>
+                  <button
+                    onClick={() => setShowSkippedModal(false)}
+                    className="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-600 font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="p-4 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-100 text-slate-600 uppercase text-[10px] border-b border-slate-200">
+                      <tr>
+                        <th className="py-2 px-2.5 font-bold">Time</th>
+                        <th className="py-2 px-2.5 font-bold">POS</th>
+                        <th className="py-2 px-2.5 font-bold text-right">Amount</th>
+                        <th className="py-2 px-2.5 font-bold">Matched By</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {skippedModalItems.map((item, i) => (
+                        <tr key={i} className="hover:bg-slate-50">
+                          <td className="py-2 px-2.5 whitespace-nowrap tabular-nums">{item.displayTime}</td>
+                          <td className="py-2 px-2.5 font-mono">{item.rawPos}</td>
+                          <td className="py-2 px-2.5 text-right font-bold tabular-nums">{fmtINR(item.amount)}</td>
+                          <td className="py-2 px-2.5 text-slate-600">{item.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL: TAG CREDIT CUSTOMER RECEIPT */}
+          {creditModalRow && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-amber-50">
+                  <div>
+                    <h3 className="text-base font-bold text-amber-950">Tag Credit Receipt — {fmtINR(creditModalRow.amount)}</h3>
+                    <p className="text-xs text-amber-800">{creditModalRow.displayTime} &bull; POS: {creditModalRow.rawPos}</p>
+                  </div>
+                  <button
+                    onClick={() => setCreditModalRow(null)}
+                    className="w-8 h-8 rounded-lg hover:bg-amber-200 text-amber-900 font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="p-5 space-y-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Party / Credit Customer Name</label>
+                    <input
+                      type="text"
+                      value={creditPartyName}
+                      onChange={e => setCreditPartyName(e.target.value)}
+                      placeholder="e.g. ABC Transport"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Receipt Type</label>
+                    <div className="flex rounded-lg border border-slate-300 overflow-hidden">
+                      <button
+                        onClick={() => setCreditReceiptType('bulk')}
+                        className={`flex-1 py-2 text-xs font-bold ${creditReceiptType === 'bulk' ? 'bg-amber-500 text-slate-950' : 'bg-white text-slate-600'}`}
+                      >
+                        Bulk Payment
+                      </button>
+                      <button
+                        onClick={() => setCreditReceiptType('single')}
+                        className={`flex-1 py-2 text-xs font-bold ${creditReceiptType === 'single' ? 'bg-amber-500 text-slate-950' : 'bg-white text-slate-600'}`}
+                      >
+                        Single Bill
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      onClick={handleSaveCreditTag}
+                      className="flex-1 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition"
+                    >
+                      Save Credit Tag
+                    </button>
+                    <button
+                      onClick={() => setCreditModalRow(null)}
+                      className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
