@@ -496,15 +496,21 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     /*************************************************************************
      * CNG DSR & PURCHASE RECONCILER — Ajanta Fill N Fly (152706)
-     * Cloud-Synced Real-Time Register
+     * Cloud-Synced Real-Time Register (Connected to aff-dsr)
      *************************************************************************/
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'aff-cng-dsr';
+    const firebaseConfig = {
+      apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
+      authDomain: "aff-dsr.firebaseapp.com",
+      projectId: "aff-dsr",
+      storageBucket: "aff-dsr.firebasestorage.app",
+      messagingSenderId: "498254241727",
+      appId: "1:498254241727:web:5206ca6b21907096f30b0a"
+    };
     const DEFAULT_MONTH = '2026-12';
     const DEFAULT_SALE_RATE = '86.98';
     const DEFAULT_PUR_RATE = '82.00';
@@ -515,8 +521,7 @@
     const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
     let db = null;
-    let auth = null;
-    let currentUser = null;
+    let isCloudReady = false;
     let unsubscribeMonths = null;
     let hasLoadedInitialSnapshot = false;
     const lastSyncedMonthJson = {};
@@ -836,7 +841,7 @@
     }
 
     async function saveState() {
-      if (!currentUser || !db) return;
+      if (!isCloudReady || !db) return;
       const monthsToWrite = [];
       Object.keys(state.months).forEach(ym => {
         const serialized = serializeMonthPayload(state.months[ym]);
@@ -852,7 +857,6 @@
         await Promise.all(monthsToWrite.map(async ({ ym, serialized }) => {
           const cleanPayload = JSON.parse(serialized);
           cleanPayload.updatedAt = Date.now();
-          cleanPayload.updatedBy = currentUser.uid;
           lastSyncedMonthJson[ym] = serialized;
           await setDoc(getMonthDocRef(ym), cleanPayload);
         }));
@@ -865,7 +869,7 @@
     }
 
     async function deleteMonthFromCloud(ym) {
-      if (!currentUser || !db) return;
+      if (!isCloudReady || !db) return;
       setSyncStatus('saving', 'Saving...');
       try {
         delete lastSyncedMonthJson[ym];
@@ -891,29 +895,17 @@
       try {
         setSyncStatus('connecting', 'Connecting...');
         const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
         db = getFirestore(app);
-
-        // Rule 3: Authenticate FIRST before any cloud queries
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
-        } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
-        }
+        isCloudReady = true;
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
+        if (uidEl) uidEl.textContent = 'aff-dsr (Direct Firestore)';
 
-        if (!currentUser) return;
-
-        // Subscribe to real-time updates (Rule 1 & Rule 2: simple collection query, sort in memory)
+        // Subscribe to real-time updates
         if (unsubscribeMonths) unsubscribeMonths();
         unsubscribeMonths = onSnapshot(
           getMonthsCollectionRef(),
           (snapshot) => {
-            if (!currentUser) return;
             const isFirst = !hasLoadedInitialSnapshot;
             hasLoadedInitialSnapshot = true;
 
@@ -1495,7 +1487,6 @@
         showToast('Cannot delete the only remaining month.', 'warning');
         return;
       }
-      // Simple inline confirmation via modal is avoided to keep UX crisp; reset or remove directly with notice
       delete state.months[ym];
       if (state.currentMonth === ym) {
         state.currentMonth = Object.keys(state.months).sort().reverse()[0];
