@@ -96,6 +96,9 @@
               <span id="cloudSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
               <span id="cloudSyncText">Connecting...</span>
             </span>
+            <button id="cloudSetupBtn" type="button" title="Configure Cloud Sync" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition no-print">
+              Cloud Setup
+            </button>
           </h1>
           <p class="text-xs text-slate-400">Ajanta Fill N Fly • 152706</p>
         </div>
@@ -491,6 +494,38 @@
     </div>
   </div>
 
+  <!-- Cloud Config Modal -->
+  <div id="cloudConfigModalBackdrop" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold">Cloud Sync Configuration</h3>
+        <button id="closeCloudConfigBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-sm text-slate-700">
+        <p class="text-xs text-slate-500">
+          This preview environment did not inject <code class="bg-slate-100 px-1 py-0.5 rounded">__firebase_config</code>. Paste your Firebase Web App config JSON below to enable live cloud sync across devices, or clear it to use session-only memory.
+        </p>
+        <textarea id="cloudConfigTextarea" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
+          class="w-full font-mono text-xs p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500"></textarea>
+        <div class="flex items-center justify-between pt-1">
+          <button id="clearCloudConfigBtn" type="button" class="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition">
+            Clear Config
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="cancelCloudConfigBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition">
+              Cancel
+            </button>
+            <button id="saveCloudConfigBtn" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+              Save &amp; Connect
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
 
@@ -504,7 +539,14 @@
      * Cloud-Synced Real-Time Register
      *************************************************************************/
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    let firebaseConfig = null;
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+      }
+    } catch (e) {
+      console.warn('Invalid injected __firebase_config:', e);
+    }
     const DEFAULT_MONTH = '2026-12';
     const DEFAULT_SALE_RATE = '86.98';
     const DEFAULT_PUR_RATE = '82.00';
@@ -889,7 +931,7 @@
       if (!firebaseConfig) {
         setSyncStatus('error', 'Cloud Config Missing');
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'Unavailable (No Cloud Config)';
+        if (uidEl) uidEl.textContent = 'Click "Cloud Setup" to connect';
         ensureMonth(state.currentMonth);
         renderAll();
         return;
@@ -2327,6 +2369,53 @@
       });
       document.getElementById('infoModalOkBtn').addEventListener('click', () => {
         document.getElementById('infoModalBackdrop').classList.add('hidden');
+      });
+
+      // Cloud Setup Modal
+      const cloudModal = document.getElementById('cloudConfigModalBackdrop');
+      const cloudTextarea = document.getElementById('cloudConfigTextarea');
+      document.getElementById('cloudSetupBtn')?.addEventListener('click', () => {
+        cloudTextarea.value = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : '';
+        cloudModal.classList.remove('hidden');
+      });
+      document.getElementById('closeCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
+      document.getElementById('cancelCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
+      document.getElementById('clearCloudConfigBtn')?.addEventListener('click', () => {
+        firebaseConfig = null;
+        cloudTextarea.value = '';
+        if (unsubscribeMonths) {
+          unsubscribeMonths();
+          unsubscribeMonths = null;
+        }
+        hasLoadedInitialSnapshot = false;
+        currentUser = null;
+        setSyncStatus('error', 'Cloud Config Missing');
+        const uidEl = document.getElementById('cloudUserIdDisplay');
+        if (uidEl) uidEl.textContent = 'Click "Cloud Setup" to connect';
+        cloudModal.classList.add('hidden');
+        showToast('Cloud config cleared (in-memory session active).');
+      });
+      document.getElementById('saveCloudConfigBtn')?.addEventListener('click', () => {
+        const raw = cloudTextarea.value.trim();
+        if (!raw) {
+          showToast('Paste a valid Firebase JSON config first.', 'warning');
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed.apiKey || !parsed.projectId) {
+            showToast('Config must include at least apiKey and projectId.', 'error');
+            return;
+          }
+          firebaseConfig = parsed;
+          hasLoadedInitialSnapshot = false;
+          Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
+          cloudModal.classList.add('hidden');
+          initCloudAndLoad();
+          showToast('Connecting to cloud...');
+        } catch (err) {
+          showToast('Invalid JSON format.', 'error');
+        }
       });
     }
 
