@@ -1361,11 +1361,13 @@
       const dailyDsmSummary = useMemo(() => {
         const map = {};
         for (const a of assignments) {
-          const key = `${a.hisaabDate}__${a.dsm}`;
+          const dispId = a.dispId || 'UNASSIGNED';
+          const key = `${a.hisaabDate}__${a.dsm}__${dispId}`;
           if (!map[key]) {
             map[key] = {
               hisaabDate: a.hisaabDate,
               dsm: a.dsm,
+              dispId,
               dispTidTotal: 0,
               bayTotal: 0,
               before12: 0,
@@ -1387,7 +1389,12 @@
             else rec.after12 += r.amount;
           }
         }
-        return Object.values(map).sort((a, b) => b.hisaabDate.localeCompare(a.hisaabDate) || a.dsm.localeCompare(b.dsm));
+        return Object.values(map).sort(
+          (a, b) =>
+            b.hisaabDate.localeCompare(a.hisaabDate) ||
+            a.dsm.localeCompare(b.dsm) ||
+            a.dispId.localeCompare(b.dispId)
+        );
       }, [assignments, rows, creditByRowId]);
 
       const latestHisaabDate = useMemo(() => {
@@ -1860,6 +1867,7 @@
                         <tr>
                           <th className="py-2.5 px-3 font-bold">Hisaab Date</th>
                           <th className="py-2.5 px-3 font-bold">DSM</th>
+                          <th className="py-2.5 px-3 font-bold">Dispenser</th>
                           <th className="py-2.5 px-3 font-bold text-right">Disp + TID</th>
                           <th className="py-2.5 px-3 font-bold text-right">Bays</th>
                           <th className="py-2.5 px-3 font-bold text-right">Before 12 AM</th>
@@ -1869,19 +1877,19 @@
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {dailyDsmSummary.filter(row => historyDateFilter === 'all' || row.hisaabDate === historyDateFilter).length === 0 && (
-                          <tr>
-                            <td colSpan="8" className="py-8 text-center text-slate-400">
-                              No historical DSM summaries match the current filter.
-                            </td>
-                          </tr>
-                        )}
                         {dailyDsmSummary
-                          .filter(row => historyDateFilter === 'all' || row.hisaabDate === historyDateFilter)
+                          .filter(
+                            row =>
+                              (historyDateFilter === 'all' || row.hisaabDate === historyDateFilter) &&
+                              (historyDispFilter === 'all' || row.dispId === historyDispFilter)
+                          )
                           .map((row, idx) => (
                             <tr key={idx} className="hover:bg-slate-50">
                               <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(row.hisaabDate)}</td>
                               <td className="py-2.5 px-3 font-bold text-slate-900">{row.dsm}</td>
+                              <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-700">
+                                {DISP_MAP[row.dispId]?.short || row.dispId}
+                              </td>
                               <td className="py-2.5 px-3 text-right tabular-nums">{fmtINR(row.dispTidTotal)}</td>
                               <td className="py-2.5 px-3 text-right tabular-nums text-purple-700 font-medium">{fmtINR(row.bayTotal)}</td>
                               <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{fmtINR(row.before12)}</td>
@@ -2513,6 +2521,7 @@
                         <tr>
                           <th className="py-2.5 px-3 font-bold">Hisaab Date</th>
                           <th className="py-2.5 px-3 font-bold">DSM</th>
+                          <th className="py-2.5 px-3 font-bold">Dispenser</th>
                           <th className="py-2.5 px-3 font-bold text-right">Disp + TID</th>
                           <th className="py-2.5 px-3 font-bold text-right">Bays</th>
                           <th className="py-2.5 px-3 font-bold text-right">Before 12 AM</th>
@@ -2524,7 +2533,7 @@
                       <tbody className="divide-y divide-slate-100">
                         {activeDailyDsmSummary.length === 0 && (
                           <tr>
-                            <td colSpan="8" className="py-8 text-center text-slate-400">
+                            <td colSpan="9" className="py-8 text-center text-slate-400">
                               No shifts assigned yet.
                             </td>
                           </tr>
@@ -2533,6 +2542,9 @@
                           <tr key={idx} className="hover:bg-slate-50">
                             <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(row.hisaabDate)}</td>
                             <td className="py-2.5 px-3 font-bold text-slate-900">{row.dsm}</td>
+                            <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-700">
+                              {DISP_MAP[row.dispId]?.short || row.dispId}
+                            </td>
                             <td className="py-2.5 px-3 text-right tabular-nums">{fmtINR(row.dispTidTotal)}</td>
                             <td className="py-2.5 px-3 text-right tabular-nums text-purple-700 font-medium">{fmtINR(row.bayTotal)}</td>
                             <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{fmtINR(row.before12)}</td>
