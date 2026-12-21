@@ -505,7 +505,7 @@
       </div>
       <div class="p-5 space-y-3 text-sm text-slate-700">
         <p class="text-xs text-slate-500">
-          This preview environment did not inject <code class="bg-slate-100 px-1 py-0.5 rounded">__firebase_config</code>. Paste your Firebase Web App config JSON below to enable live cloud sync across devices, or clear it to use session-only memory.
+          This preview environment did not inject <code class="bg-slate-100 px-1 py-0.5 rounded">__firebase_config</code>. Paste your Firebase Web App config JSON (or JS object) below to enable live cloud sync across devices, or clear it to use session-only memory.
         </p>
         <textarea id="cloudConfigTextarea" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
           class="w-full font-mono text-xs p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500"></textarea>
@@ -2458,8 +2458,21 @@
           return;
         }
         try {
-          const parsed = JSON.parse(raw);
-          if (!parsed.apiKey || !parsed.projectId) {
+          let candidate = raw;
+          // Support pasting "const firebaseConfig = { ... };" or trailing commas
+          candidate = candidate.replace(/^\s*(?:const|let|var)\s+\w+\s*=\s*/i, '').replace(/;\s*$/, '');
+          let parsed;
+          try {
+            parsed = JSON.parse(candidate);
+          } catch (_) {
+            // Convert unquoted JS keys and single quotes to JSON-compatible text
+            const normalized = candidate
+              .replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":')
+              .replace(/'/g, '"')
+              .replace(/,\s*([}\]])/g, '$1');
+            parsed = JSON.parse(normalized);
+          }
+          if (!parsed || !parsed.apiKey || !parsed.projectId) {
             showToast('Config must include at least apiKey and projectId.', 'error');
             return;
           }
@@ -2470,7 +2483,7 @@
           initCloudAndLoad();
           showToast('Connecting to cloud...');
         } catch (err) {
-          showToast('Invalid JSON format.', 'error');
+          showToast('Invalid JSON or JS config format.', 'error');
         }
       });
     }
