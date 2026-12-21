@@ -1080,29 +1080,56 @@
           <td class="py-1.5 px-3 text-right font-semibold whitespace-nowrap ${cm.saleQty > 0 ? 'text-slate-900' : 'text-slate-300'}">${fmtQty(cm.saleQty)}</td>
           <td class="py-1 px-2 text-right">
             <input type="text" inputmode="decimal" value="${dayObj.saleRate}" placeholder="-"
+              data-dsr-row="${d}" data-dsr-col="0"
               onchange="updateDayField(${d}, 'saleRate', this.value)"
-              class="cell-input text-right w-20 text-slate-700" />
+              class="dsr-input cell-input text-right w-20 text-slate-700" />
           </td>
           <td class="py-1.5 px-3 text-right font-semibold whitespace-nowrap ${cm.saleAmt > 0 ? 'text-slate-900' : 'text-slate-300'}">${fmtAmt(cm.saleAmt)}</td>
           <td class="py-1 px-2 text-right">
             <input type="text" inputmode="decimal" value="${dayObj.purQty}" placeholder="-"
+              data-dsr-row="${d}" data-dsr-col="1"
               onchange="updateDayField(${d}, 'purQty', this.value)"
-              class="cell-input text-right w-24 text-slate-700" />
+              class="dsr-input cell-input text-right w-24 text-slate-700" />
           </td>
           <td class="py-1 px-2 text-right">
             <input type="text" inputmode="decimal" value="${dayObj.purRate}" placeholder="-"
+              data-dsr-row="${d}" data-dsr-col="2"
               onchange="updateDayField(${d}, 'purRate', this.value)"
-              class="cell-input text-right w-20 text-slate-700" />
+              class="dsr-input cell-input text-right w-20 text-slate-700" />
           </td>
           <td class="py-1 px-2 text-right">
             <input type="text" inputmode="decimal" value="${dayObj.purAmt}" placeholder="-"
+              data-dsr-row="${d}" data-dsr-col="3"
               onchange="updateDayField(${d}, 'purAmt', this.value)"
-              class="cell-input text-right w-28 text-slate-900 font-medium" />
+              class="dsr-input cell-input text-right w-28 text-slate-900 font-medium" />
           </td>
           <td class="py-1.5 px-3 text-center whitespace-nowrap">${jumpHtml}</td>
         `;
         tbody.appendChild(tr);
       }
+
+      // Bind Enter-key progression across Daily DSR editable inputs
+      const dsrInputs = Array.from(tbody.querySelectorAll('.dsr-input'));
+      dsrInputs.forEach((inp, idx) => {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.keyCode === 13) {
+            e.preventDefault();
+            const next = dsrInputs[idx + 1];
+            const nextRow = next ? next.dataset.dsrRow : null;
+            const nextCol = next ? next.dataset.dsrCol : null;
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            if (nextRow !== null && nextCol !== null) {
+              requestAnimationFrame(() => {
+                const target = document.querySelector(`#dailyTableBody .dsr-input[data-dsr-row="${nextRow}"][data-dsr-col="${nextCol}"]`);
+                if (target) {
+                  target.focus();
+                  target.select?.();
+                }
+              });
+            }
+          }
+        });
+      });
 
       const avgSaleRate = s.saleQty > 0 ? s.saleAmt / s.saleQty : 0;
       const avgPurRate = s.purQty > 0 ? s.purAmt / s.purQty : 0;
@@ -1365,19 +1392,23 @@
       // Bind Closing inputs & Enter-key progression across M1..M8 then down to next day's M1
       const closeInputs = Array.from(tbody.querySelectorAll('.mm-input[data-field="close"]'));
       closeInputs.forEach((inp, flatIdx) => {
-        inp.addEventListener('change', () => {
+        let isHandlingEnter = false;
+
+        const commitCloseInput = () => {
           const d = Number(inp.dataset.day);
           const idx = Number(inp.dataset.idx);
           const val = inp.value.replace(/[^0-9.\-]/g, '').trim();
           if (val !== inp.value) inp.value = val;
           const prevClose = mData.days[d].meters[idx].close;
+          if (prevClose === val) return { ok: true, changed: false };
+
           mData.days[d].meters[idx].close = val;
           const meterResult = calcMeterSale(mData.days[d].meters[idx]);
           if (meterResult.warn && !mData.days[d].meters[idx].isReset) {
             showToast(`Negative sale blocked on ${formatDayDisplay(ym, d)} M${idx + 1}: Closing cannot be less than Opening without Reset.`, 'error');
             mData.days[d].meters[idx].close = prevClose;
             renderMetersModule(ym);
-            return;
+            return { ok: false, changed: false };
           }
           cascadeOpeningsFrom(ym, d);
           saveState();
@@ -1385,19 +1416,35 @@
           renderDailyTable(ym);
           renderMetersModule(ym);
           renderHistoryTable();
+          return { ok: true, changed: true };
+        };
+
+        inp.addEventListener('change', () => {
+          if (isHandlingEnter) return;
+          commitCloseInput();
         });
+
         inp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'Enter' || e.keyCode === 13) {
             e.preventDefault();
+            e.stopPropagation();
+            isHandlingEnter = true;
+
             const next = closeInputs[flatIdx + 1];
             const nextDay = next ? next.dataset.day : null;
             const nextIdx = next ? next.dataset.idx : null;
-            inp.dispatchEvent(new Event('change'));
-            if (next) {
-              setTimeout(() => {
+
+            const res = commitCloseInput();
+            isHandlingEnter = false;
+
+            if (res.ok && nextDay !== null && nextIdx !== null) {
+              requestAnimationFrame(() => {
                 const refreshedNext = document.querySelector(`#metersModuleBody .mm-input[data-day="${nextDay}"][data-idx="${nextIdx}"][data-field="close"]`);
-                if (refreshedNext) refreshedNext.focus();
-              }, 0);
+                if (refreshedNext) {
+                  refreshedNext.focus();
+                  refreshedNext.select?.();
+                }
+              });
             }
           }
         });
@@ -1656,11 +1703,16 @@
           updateDrawerTotals();
         });
         inp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'Enter' || e.keyCode === 13) {
             e.preventDefault();
+            e.stopPropagation();
             const next = inputs[i + 1];
-            if (next) next.focus();
-            else document.getElementById('drawerSaveNextBtn').focus();
+            if (next) {
+              next.focus();
+              next.select?.();
+            } else {
+              document.getElementById('drawerSaveNextBtn').focus();
+            }
           }
         });
       });
