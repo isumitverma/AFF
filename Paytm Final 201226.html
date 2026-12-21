@@ -45,7 +45,6 @@
       color: #0f172a;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
-    /* Smooth subtle scrollbars for tables */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
@@ -61,7 +60,6 @@
     // =========================================================================
     // CONSTANTS & CONFIGURATION
     // =========================================================================
-    // Paste your own Firebase Web App config below when hosting outside preview:
     const MANUAL_FIREBASE_CONFIG = {
       apiKey: 'AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0',
       authDomain: 'aff-dsr.firebaseapp.com',
@@ -75,7 +73,7 @@
     const LEGACY_CLOUD_DOC_PATH = ['artifacts', APP_ID, 'public', 'data', 'reconciler_state', 'main'];
     const CLOUD_META_DOC_PATH = ['artifacts', APP_ID, 'public', 'data', 'reconciler_meta', 'main'];
     const CLOUD_DAYS_COL_PATH = ['artifacts', APP_ID, 'public', 'data', 'reconciler_days'];
-    const CLOUD_CHUNK_SIZE = 400; // Max rows per cloud chunk (~150-200 KB) so 500 KB+ daily CSVs stay well below 1 MB
+    const CLOUD_CHUNK_SIZE = 400;
 
     const DISPENSERS = [
       { id: 'DISP1', short: 'Disp 1', label: 'Dispenser 1' },
@@ -156,7 +154,6 @@
     function parseLocalTimestamp(raw) {
       if (raw === null || raw === undefined || raw === '') return null;
 
-      // Handle Excel serial date numbers
       if (typeof raw === 'number' && Number.isFinite(raw)) {
         const utcDays = Math.floor(raw - 25569);
         const frac = raw - Math.floor(raw);
@@ -175,7 +172,6 @@
 
       const str = cleanStr(raw).replace('T', ' ').replace(/\.\d+Z?$/, '');
 
-      // DD-MM-YYYY HH:MM:SS or DD/MM/YYYY HH:MM:SS
       let m = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i);
       if (m) {
         const dd = pad2(parseInt(m[1], 10));
@@ -193,7 +189,6 @@
         return { dateKey, timeStr, hour: hh, sortVal: `${dateKey} ${timeStr}`, display: `${dd}-${mm}-${yyyy} ${timeStr}` };
       }
 
-      // YYYY-MM-DD HH:MM:SS or YYYY/MM/DD HH:MM:SS
       m = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i);
       if (m) {
         const yyyy = m[1];
@@ -272,6 +267,7 @@
       }
       return Array.from(set);
     }
+
     function buildMetaHash(assignments, creditEntries, lastAssignedByDisp, finalizedDates, dsmRoster) {
       return simpleHash(JSON.stringify({
         assignments,
@@ -300,7 +296,6 @@
       }
     }
 
-    // Normalize header lookup (case-insensitive, ignore spaces/underscores)
     function getCol(obj, candidates) {
       const keys = Object.keys(obj);
       for (const cand of candidates) {
@@ -311,7 +306,6 @@
       return '';
     }
 
-    // Keep only useful Paytm reference columns in rawCsv (drops 20+ unused/junk columns to keep cloud docs lean)
     const USEFUL_CSV_KEYS = new Set([
       'rrn', 'utr', 'refno', 'referencenumber',
       'customervpa', 'vpa', 'payervpa', 'upiid',
@@ -338,7 +332,6 @@
       return Object.keys(out).length ? out : null;
     }
 
-    // Group rows by dateKey and split each day into deterministic <=400-row chunks for Firestore safety
     function buildDayChunks(rowsList) {
       const byDay = {};
       for (const r of rowsList) {
@@ -366,7 +359,7 @@
     // MAIN APPLICATION COMPONENT
     // =========================================================================
     function App() {
-      // Cloud-Synced Core State (Exact JSON Backup Compatibility Keys)
+      // Cloud-Synced Core State
       const [rows, setRows] = useState([]);
       const [assignments, setAssignments] = useState([]);
       const [creditEntries, setCreditEntries] = useState([]);
@@ -377,7 +370,7 @@
       // Cloud Sync State
       const [user, setUser] = useState(null);
       const [db, setDb] = useState(null);
-      const [cloudStatus, setCloudStatus] = useState('connecting'); // connecting | synced | saving | offline | error
+      const [cloudStatus, setCloudStatus] = useState('connecting');
       const [cloudReady, setCloudReady] = useState(false);
       const isRemoteMetaRef = useRef(false);
       const isRemoteDaysRef = useRef(false);
@@ -387,9 +380,12 @@
       const daysSaveTimerRef = useRef(null);
 
       // UI Navigation & Filters
-      const [activeTab, setActiveTab] = useState('reconcile'); // reconcile | unassigned | history | credit | tally
+      const [activeTab, setActiveTab] = useState('reconcile'); // reconcile | unassigned | history | txnhistory | credit | tally
       const [selectedDisp, setSelectedDisp] = useState('DISP1');
       const [searchQuery, setSearchQuery] = useState('');
+      const [showAssignedInReconcile, setShowAssignedInReconcile] = useState(false);
+      const [historyDateFilter, setHistoryDateFilter] = useState('all');
+      const [historyDispFilter, setHistoryDispFilter] = useState('all');
       const [expandedRowId, setExpandedRowId] = useState(null);
       const [showRawCsvIds, setShowRawCsvIds] = useState({});
       const [toast, setToast] = useState(null);
@@ -482,7 +478,7 @@
         };
       }, []);
 
-      // 2. Real-time Firestore Listeners (Per-Day Sharded Rows + Lightweight Meta)
+      // 2. Real-time Firestore Listeners
       useEffect(() => {
         if (!user || !db || !window.__FB__) return;
         const fb = window.__FB__;
@@ -519,7 +515,6 @@
               setDsmRoster(nextRoster);
               setTimeout(() => { isRemoteMetaRef.current = false; }, 0);
             } else {
-              // One-time automatic migration from legacy single-document storage if present
               try {
                 const legacyRef = fb.doc(db, ...LEGACY_CLOUD_DOC_PATH);
                 const legacySnap = await fb.getDoc(legacyRef);
@@ -632,7 +627,8 @@
           if (metaSaveTimerRef.current) clearTimeout(metaSaveTimerRef.current);
         };
       }, [assignments, creditEntries, lastAssignedByDisp, finalizedDates, dsmRoster, cloudReady, user, db]);
-      // 3B. Debounced Auto-Chunked Per-Day Cloud Save (Only writes modified chunks; writes before deleting old docs)
+
+      // 3B. Debounced Auto-Chunked Per-Day Cloud Save
       useEffect(() => {
         if (!cloudReady || !user || !db || !window.__FB__) return;
         if (isRemoteDaysRef.current) return;
@@ -664,7 +660,6 @@
               }
             }
 
-            // Remove stale or legacy unchunked docs only after new chunks succeed
             for (const oldDocId of Object.keys(prevHashes)) {
               if (!chunks[oldDocId]) {
                 setCloudStatus('saving');
@@ -690,7 +685,7 @@
           if (daysSaveTimerRef.current) clearTimeout(daysSaveTimerRef.current);
         };
       }, [rows, cloudReady, user, db]);
-      // Helper toast (supports optional clickable action button)
+
       function showToast(msg, type = 'success', actionLabel = null, onAction = null) {
         const id = Date.now();
         setToast({ msg, type, actionLabel, onAction, id });
@@ -705,14 +700,12 @@
         showToast(ok ? `Copied ${label}` : `Could not copy ${label}`, ok ? 'info' : 'error');
       }
 
-      // Quick lookup maps
       const creditByRowId = useMemo(() => {
         const map = {};
         for (const c of creditEntries) map[c.rowId] = c;
         return map;
       }, [creditEntries]);
 
-      // Row -> Assignment mapping
       const rowAssignmentMap = useMemo(() => {
         const map = {};
         for (const a of assignments) {
@@ -723,7 +716,6 @@
         return map;
       }, [assignments]);
 
-      // Finalized Date Lock Helpers
       const finalizedDateSet = useMemo(() => new Set(finalizedDates), [finalizedDates]);
 
       function isDateFinalized(dateKey) {
@@ -737,7 +729,6 @@
         return isDateFinalized(r.dateKey);
       }
 
-      // Dispenser rows sorted ascending (for range calculation) & descending (for Z->A display)
       const dispRowsAsc = useMemo(() => {
         return rows
           .filter(r => r.dispId === selectedDisp || r.sourceDisp === selectedDisp)
@@ -748,12 +739,10 @@
         return [...dispRowsAsc].reverse();
       }, [dispRowsAsc]);
 
-      // Unassigned, unlocked rows on the current dispenser
       const dispUnassignedAsc = useMemo(() => {
         return dispRowsAsc.filter(r => r.dispId === selectedDisp && !rowAssignmentMap[r.id] && !isRowLocked(r));
       }, [dispRowsAsc, selectedDisp, rowAssignmentMap, finalizedDateSet]);
 
-      // Helper to pick the next valid unlocked First Txn on the selected dispenser
       function findNextFirstCandidate(skipList = []) {
         const lastKey = lastAssignedByDisp[selectedDisp];
         let candidate = null;
@@ -771,7 +760,6 @@
         return candidate;
       }
 
-      // Auto-pick First Txn when changing dispenser, finalizing, or after committing
       useEffect(() => {
         const candidate = findNextFirstCandidate([]);
         setFirstTxnId(candidate ? candidate.id : null);
@@ -782,7 +770,6 @@
         if (candidate) setHisaabDateInput(candidate.dateKey);
       }, [selectedDisp, rows.length, assignments.length, finalizedDates.length]);
 
-      // Keep First / Last Txn valid if the selected row is moved away or locked
       useEffect(() => {
         if (firstTxnId && !dispUnassignedAsc.some(r => r.id === firstTxnId)) {
           const candidate = findNextFirstCandidate(excludedIds);
@@ -797,7 +784,6 @@
         }
       }, [dispUnassignedAsc, firstTxnId, lastTxnId]);
 
-      // Compute active range selection
       const rangeInfo = useMemo(() => {
         if (!firstTxnId) {
           return {
@@ -835,12 +821,10 @@
         const firstRow = activeRows[0] || dispRowsAsc[lo] || null;
         const lastRow = activeRows[activeRows.length - 1] || dispRowsAsc[hi] || null;
 
-        // Auto-detect shift from First Txn start hour (morning 00-11 -> Shift 1, evening 12-23 -> Shift 2)
         const autoShift = firstRow ? (firstRow.hour < 12 ? 1 : 2) : 1;
         const effectiveShift = shiftOverride || autoShift;
         const startDateKey = hisaabDateInput || (firstRow ? firstRow.dateKey : '');
 
-        // Total DSM Paytm (incl. Credit Receipts) + Credit Receipts (Add to Hisaab) + Fuel-Only reference
         const creditRowsInRange = activeRows.filter(r => !!creditByRowId[r.id]);
         const nonCreditActiveRows = activeRows.filter(r => !creditByRowId[r.id]);
 
@@ -848,7 +832,6 @@
         const creditTotal = creditRowsInRange.reduce((s, r) => s + r.amount, 0);
         const fuelOnlyTotal = nonCreditActiveRows.reduce((s, r) => s + r.amount, 0);
 
-        // Automatic Before 12 AM / After 12 AM split across Total DSM Paytm (incl. credit receipts)
         let before12Total = 0;
         let after12Total = 0;
         for (const r of activeRows) {
@@ -872,7 +855,6 @@
         };
       }, [dispRowsAsc, firstTxnId, lastTxnId, excludedIds, selectedDisp, rowAssignmentMap, creditByRowId, shiftOverride, hisaabDateInput, finalizedDateSet]);
 
-      // Non-destructive Skip override; advances effective First Txn if skipped
       function toggleExcludeRow(rowId) {
         setExcludedIds(prev => {
           const next = prev.includes(rowId) ? prev.filter(id => id !== rowId) : [...prev, rowId];
@@ -949,7 +931,6 @@
               } else if (candIds.some(cid => existingIds.has(cid))) {
                 matchReason = 'ID / RRN / Bank Txn ID';
               } else if (existingFallbackMap.has(fallbackKey)) {
-                // Allow genuinely distinct same-second UPI payments on same POS only if both have different RRNs
                 const existingAtKey = existingFallbackMap.get(fallbackKey);
                 const isDistinctRrn = rrn && existingAtKey.every(x => x.rrn && x.rrn !== rrn);
                 if (!isDistinctRrn) {
@@ -1084,7 +1065,7 @@
       }
 
       // =========================================================================
-      // DSM ROSTER MANAGEMENT (ADD / DELETE)
+      // DSM ROSTER MANAGEMENT
       // =========================================================================
       useEffect(() => {
         if (selectedDsm && !dsmRoster.includes(selectedDsm)) {
@@ -1177,7 +1158,6 @@
         const remaining = assignments.filter(a => a.id !== shiftId);
         setAssignments(remaining);
 
-        // Recalculate lastAssignedByDisp for this dispenser so 1st Txn returns to actual first unassigned txn
         const remainingForDisp = remaining.filter(a => a.dispId === target.dispId);
         setLastAssignedByDisp(prev => {
           const next = { ...prev };
@@ -1351,16 +1331,20 @@
 
       const filteredDispRows = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        if (!q) return dispRowsDesc;
         return dispRowsDesc.filter(r => {
           const assigned = rowAssignmentMap[r.id];
+          const isMovedOut = r.sourceDisp === selectedDisp && r.dispId !== selectedDisp;
+          if (!showAssignedInReconcile && (assigned || isMovedOut)) {
+            return false;
+          }
+          if (!q) return true;
           const haystack = [
             r.rrn, r.bankTxnId, r.customerVpa, r.orderId, r.primaryId,
             r.rawPos, r.displayTime, String(r.amount), assigned?.dsm || ''
           ].join(' ').toLowerCase();
           return haystack.includes(q);
         });
-      }, [dispRowsDesc, searchQuery, rowAssignmentMap]);
+      }, [dispRowsDesc, searchQuery, rowAssignmentMap, selectedDisp, showAssignedInReconcile]);
 
       const filteredUnassignedRows = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -1406,6 +1390,34 @@
         return Object.values(map).sort((a, b) => b.hisaabDate.localeCompare(a.hisaabDate) || a.dsm.localeCompare(b.dsm));
       }, [assignments, rows, creditByRowId]);
 
+      const latestHisaabDate = useMemo(() => {
+        if (!dailyDsmSummary.length) return '';
+        return dailyDsmSummary[0].hisaabDate;
+      }, [dailyDsmSummary]);
+
+      const activeDailyDsmSummary = useMemo(() => {
+        if (!latestHisaabDate) return [];
+        return dailyDsmSummary.filter(row => row.hisaabDate === latestHisaabDate);
+      }, [dailyDsmSummary, latestHisaabDate]);
+
+      const assignedTxnHistory = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return rows
+          .filter(r => {
+            const assigned = rowAssignmentMap[r.id];
+            if (!assigned) return false;
+            if (historyDateFilter !== 'all' && assigned.hisaabDate !== historyDateFilter) return false;
+            if (historyDispFilter !== 'all' && assigned.dispId !== historyDispFilter) return false;
+            if (!q) return true;
+            const haystack = [
+              r.rrn, r.bankTxnId, r.customerVpa, r.orderId, r.primaryId,
+              r.rawPos, r.displayTime, String(r.amount), assigned.dsm || ''
+            ].join(' ').toLowerCase();
+            return haystack.includes(q);
+          })
+          .sort((a, b) => b.sortVal.localeCompare(a.sortVal) || b.id.localeCompare(a.id));
+      }, [rows, rowAssignmentMap, historyDateFilter, historyDispFilter, searchQuery]);
+
       const monthlyBankTally = useMemo(() => {
         const map = {};
         const ensure = (dk) => {
@@ -1444,7 +1456,6 @@
         return Object.values(map).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
       }, [rows, rowAssignmentMap, creditByRowId]);
 
-      // Distinct Hisaab dates from assignments (for Finalize Date controls)
       const hisaabDatesList = useMemo(() => {
         const set = new Set();
         for (const a of assignments) if (a.hisaabDate) set.add(a.hisaabDate);
@@ -1621,6 +1632,7 @@
                   { id: 'reconcile', label: 'Reconcile' },
                   { id: 'unassigned', label: `PAYTM_POS / Other POS (${unassignedRows.length})`, badge: paytmPosStats.count > 0 ? `${paytmPosStats.count} PAYTM_POS` : null },
                   { id: 'history', label: `History / Shifts (${assignments.length})` },
+                  { id: 'txnhistory', label: 'Txn & Summary History' },
                   { id: 'credit', label: `Credit Customers (${creditEntries.length})` },
                   { id: 'tally', label: 'Monthly Bank Tally' }
                 ].map(tab => (
@@ -1674,20 +1686,17 @@
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
 
             {/* =============================================================== */}
-            {/* TAB 3: HISTORY / SHIFTS                                         */}
+            {/* TAB: HISTORY / SHIFTS                                           */}
             {/* =============================================================== */}
             {activeTab === 'history' && (
               <div className="space-y-4">
-                {/* FINALIZE DATE LOCK BAR */}
                 {hisaabDatesList.length > 0 && (
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-800">Finalize Hisaab Dates</h3>
-                        <p className="text-xs text-slate-500">
-                          Once finalized, shifts and transactions for that date are permanently locked against deletion or edits (View stays active).
-                        </p>
-                      </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800">Finalize Hisaab Dates</h3>
+                      <p className="text-xs text-slate-500">
+                        Once finalized, shifts and transactions for that date are permanently locked against deletion or edits (View stays active).
+                      </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {hisaabDatesList.map(dk => {
@@ -1812,11 +1821,154 @@
             )}
 
             {/* =============================================================== */}
-            {/* TAB 1: RECONCILE                                                */}
+            {/* TAB: TXN & SUMMARY HISTORY                                      */}
+            {/* =============================================================== */}
+            {activeTab === 'txnhistory' && (
+              <div className="space-y-4">
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">All-Dates Daily DSM Summary</h2>
+                      <p className="text-xs text-slate-500">Historical summary across all Hisaab dates.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={historyDateFilter}
+                        onChange={e => setHistoryDateFilter(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                      >
+                        <option value="all">All Dates</option>
+                        {hisaabDatesList.map(dk => (
+                          <option key={dk} value={dk}>{fmtDateDisplay(dk)}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={historyDispFilter}
+                        onChange={e => setHistoryDispFilter(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                      >
+                        <option value="all">All Dispensers</option>
+                        {DISPENSERS.map(d => (
+                          <option key={d.id} value={d.id}>{d.short}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Hisaab Date</th>
+                          <th className="py-2.5 px-3 font-bold">DSM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Disp + TID</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Bays</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Before 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">After 12 AM</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Credit (Add)</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Total DSM Paytm</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {dailyDsmSummary.filter(row => historyDateFilter === 'all' || row.hisaabDate === historyDateFilter).length === 0 && (
+                          <tr>
+                            <td colSpan="8" className="py-8 text-center text-slate-400">
+                              No historical DSM summaries match the current filter.
+                            </td>
+                          </tr>
+                        )}
+                        {dailyDsmSummary
+                          .filter(row => historyDateFilter === 'all' || row.hisaabDate === historyDateFilter)
+                          .map((row, idx) => (
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(row.hisaabDate)}</td>
+                              <td className="py-2.5 px-3 font-bold text-slate-900">{row.dsm}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums">{fmtINR(row.dispTidTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-purple-700 font-medium">{fmtINR(row.bayTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{fmtINR(row.before12)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-sky-700">{fmtINR(row.after12)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-amber-700 font-medium">{fmtINR(row.creditTotal)}</td>
+                              <td className="py-2.5 px-3 text-right tabular-nums font-extrabold text-indigo-700">
+                                {fmtINR(row.dispTidTotal + row.bayTotal)}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Assigned Transaction History ({assignedTxnHistory.length})</h2>
+                      <p className="text-xs text-slate-500">All transactions already assigned to a DSM shift.</p>
+                    </div>
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      placeholder="Search RRN, VPA, Bank ID, amount, DSM..."
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-bold">Time</th>
+                          <th className="py-2.5 px-3 font-bold">Dispenser / POS</th>
+                          <th className="py-2.5 px-3 font-bold">DSM / Shift</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Amount</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {assignedTxnHistory.length === 0 && (
+                          <tr>
+                            <td colSpan="5" className="py-8 text-center text-slate-400">
+                              No assigned transactions match the current filters.
+                            </td>
+                          </tr>
+                        )}
+                        {assignedTxnHistory.map(r => {
+                          const assigned = rowAssignmentMap[r.id];
+                          const isExpanded = expandedRowId === r.id;
+                          return (
+                            <React.Fragment key={r.id}>
+                              <tr className="hover:bg-slate-50">
+                                <td className="py-2 px-3 whitespace-nowrap tabular-nums">{r.displayTime}</td>
+                                <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px]">
+                                  {DISP_MAP[r.dispId]?.short || r.dispId} ({r.rawPos})
+                                </td>
+                                <td className="py-2 px-3 whitespace-nowrap font-bold text-emerald-800">
+                                  {assigned?.dsm} &bull; S{assigned?.shift} ({fmtDateDisplay(assigned?.hisaabDate)})
+                                </td>
+                                <td className="py-2 px-3 text-right font-bold tabular-nums">{fmtINR(r.amount)}</td>
+                                <td className="py-2 px-3 text-right">
+                                  <button
+                                    onClick={() => setExpandedRowId(isExpanded ? null : r.id)}
+                                    className="px-2 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200"
+                                  >
+                                    {isExpanded ? 'Hide' : 'View'}
+                                  </button>
+                                </td>
+                              </tr>
+                              {isExpanded && renderCompleteViewDrawer(r, 5)}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB: RECONCILE                                                  */}
             {/* =============================================================== */}
             {activeTab === 'reconcile' && (
               <>
-                {/* TOP SUMMARY STRIP (NO PRINT BUTTON) */}
                 <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -1861,7 +2013,6 @@
                     </div>
                   </div>
 
-                  {/* Summary Metrics Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                     <div className="rounded-xl bg-indigo-600 text-white p-3 shadow-sm">
                       <div className="text-[11px] font-semibold text-indigo-100 uppercase">Total DSM Paytm</div>
@@ -1915,7 +2066,6 @@
                   </div>
                 </section>
 
-                {/* DISPENSER SELECTOR + DEDICATED PAYTM_POS PILL AFTER DISP 8 */}
                 <section className="flex flex-wrap gap-2">
                   {DISPENSERS.map(d => {
                     const active = selectedDisp === d.id;
@@ -1944,7 +2094,6 @@
                     );
                   })}
 
-                  {/* PAYTM_POS / Other POS Pill Button right after Disp 8 */}
                   <button
                     onClick={() => setActiveTab('unassigned')}
                     className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-2 ${
@@ -1952,7 +2101,6 @@
                         ? 'bg-amber-50 text-amber-950 border-amber-400 hover:bg-amber-100'
                         : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
                     }`}
-                    title="View PAYTM_POS / Other POS entries"
                   >
                     <span>PAYTM_POS</span>
                     <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
@@ -1966,7 +2114,6 @@
                   </button>
                 </section>
 
-                {/* ASSIGNMENT CONTROL BAR */}
                 <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                     <div className="md:col-span-3">
@@ -2049,7 +2196,6 @@
                     </div>
                   </div>
 
-                  {/* Inline Add / Delete DSM Manager */}
                   {showDsmManager && (
                     <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -2094,7 +2240,6 @@
                     </div>
                   )}
 
-                  {/* Duplicate Shift Warning Banner */}
                   {duplicateWarning && (
                     <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs sm:text-sm text-amber-900">
@@ -2127,16 +2272,29 @@
                         {DISP_MAP[selectedDisp]?.label} Transactions (Z→A, Newest on Top)
                       </h2>
                       <p className="text-xs text-slate-500">
-                        First Txn is auto-picked after the last assigned handover. Click <strong>Set Last</strong> to complete the shift or <strong>View</strong> for full UPI details.
+                        Completed shift rows are hidden by default. First Txn is auto-picked after the last assigned handover. Click <strong>Set Last</strong> to complete the shift or <strong>View</strong> for full UPI details.
                       </p>
                     </div>
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
-                      placeholder="Search RRN, VPA, Bank ID, amount, DSM..."
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignedInReconcile(prev => !prev)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                          showAssignedInReconcile
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {showAssignedInReconcile ? 'Hide Completed Txns' : 'Show Completed Txns'}
+                      </button>
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        placeholder="Search RRN, VPA, Bank ID, amount, DSM..."
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
                   </div>
 
                   <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
@@ -2154,7 +2312,7 @@
                         {filteredDispRows.length === 0 && (
                           <tr>
                             <td colSpan="5" className="py-10 text-center text-slate-400 text-sm">
-                              No transactions for {DISP_MAP[selectedDisp]?.label}. Upload a Paytm CSV/XLSX or restore your backup JSON.
+                              No unassigned transactions for {DISP_MAP[selectedDisp]?.label}. Toggle <strong>Show Completed Txns</strong> or open <strong>Txn &amp; Summary History</strong>.
                             </td>
                           </tr>
                         )}
@@ -2330,13 +2488,24 @@
                   </div>
                 </section>
 
-                {/* DAILY DSM SUMMARY (DISP + TID vs BAYS) */}
+                {/* DAILY DSM SUMMARY (LATEST HISAAB DATE ONLY) */}
                 <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-                    <h2 className="text-sm font-bold text-slate-800">Daily DSM Summary (24-Hour Hisaab Date)</h2>
-                    <p className="text-xs text-slate-500">
-                      Splits Dispenser + TID vs Bays. Total DSM Paytm includes Credit Receipts; add Credit Receipts in DSM hisaab so both tally.
-                    </p>
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">
+                        Daily DSM Summary {latestHisaabDate ? `(${fmtDateDisplay(latestHisaabDate)})` : '(Latest Hisaab Date)'}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Showing only the latest Hisaab date here to keep the view fast. Open <strong>Txn &amp; Summary History</strong> for all past dates.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('txnhistory')}
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold transition"
+                    >
+                      View All History →
+                    </button>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
@@ -2353,14 +2522,14 @@
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {dailyDsmSummary.length === 0 && (
+                        {activeDailyDsmSummary.length === 0 && (
                           <tr>
                             <td colSpan="8" className="py-8 text-center text-slate-400">
                               No shifts assigned yet.
                             </td>
                           </tr>
                         )}
-                        {dailyDsmSummary.map((row, idx) => (
+                        {activeDailyDsmSummary.map((row, idx) => (
                           <tr key={idx} className="hover:bg-slate-50">
                             <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{fmtDateDisplay(row.hisaabDate)}</td>
                             <td className="py-2.5 px-3 font-bold text-slate-900">{row.dsm}</td>
@@ -2382,7 +2551,7 @@
             )}
 
             {/* =============================================================== */}
-            {/* TAB 2: PAYTM_POS / OTHER POS (NO DELETE PRIOR OPTION)           */}
+            {/* TAB: PAYTM_POS / OTHER POS                                      */}
             {/* =============================================================== */}
             {activeTab === 'unassigned' && (
               <div className="space-y-4">
@@ -2516,7 +2685,7 @@
             )}
 
             {/* =============================================================== */}
-            {/* TAB 3: CREDIT CUSTOMERS                                         */}
+            {/* TAB: CREDIT CUSTOMERS                                           */}
             {/* =============================================================== */}
             {activeTab === 'credit' && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -2592,7 +2761,7 @@
             )}
 
             {/* =============================================================== */}
-            {/* TAB 4: MONTHLY BANK TALLY                                       */}
+            {/* TAB: MONTHLY BANK TALLY                                         */}
             {/* =============================================================== */}
             {activeTab === 'tally' && (
               <div className="space-y-4">
@@ -2663,9 +2832,7 @@
             )}
           </main>
 
-          {/* ================================================================= */}
-          {/* MODAL: VISUAL MOVE PAYMENT                                        */}
-          {/* ================================================================= */}
+          {/* MODAL: VISUAL MOVE PAYMENT */}
           {moveModalRow && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
@@ -2742,9 +2909,7 @@
             </div>
           )}
 
-          {/* ================================================================= */}
-          {/* MODAL: VIEW SKIPPED DUPLICATES                                    */}
-          {/* ================================================================= */}
+          {/* MODAL: VIEW SKIPPED DUPLICATES */}
           {showSkippedModal && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
@@ -2786,9 +2951,7 @@
             </div>
           )}
 
-          {/* ================================================================= */}
-          {/* MODAL: TAG CREDIT CUSTOMER RECEIPT                                */}
-          {/* ================================================================= */}
+          {/* MODAL: TAG CREDIT CUSTOMER RECEIPT */}
           {creditModalRow && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
