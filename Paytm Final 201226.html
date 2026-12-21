@@ -426,13 +426,20 @@
 
         const initFirebase = async () => {
           if (!window.__FB__) return;
-          const envConfig = typeof __firebase_config !== 'undefined' && __firebase_config
-            ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
-            : null;
+          let envConfig = null;
+          try {
+            const rawEnv = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+            if (rawEnv) {
+              envConfig = typeof rawEnv === 'string' ? JSON.parse(rawEnv) : rawEnv;
+            }
+          } catch (parseErr) {
+            console.warn('Invalid __firebase_config, falling back to MANUAL_FIREBASE_CONFIG:', parseErr);
+          }
+
           const manualConfig = MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId
             ? MANUAL_FIREBASE_CONFIG
             : null;
-          const config = envConfig || manualConfig;
+          const config = (envConfig && envConfig.apiKey && envConfig.projectId) ? envConfig : manualConfig;
 
           if (!config) {
             setCloudStatus('offline');
@@ -449,14 +456,16 @@
               if (u) setUser(u);
             });
 
-            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-              await fb.signInWithCustomToken(auth, __initial_auth_token);
+            const customToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : '';
+            if (customToken) {
+              await fb.signInWithCustomToken(auth, customToken);
             } else {
               await fb.signInAnonymously(auth);
             }
           } catch (err) {
             console.error('Firebase init error:', err);
             setCloudStatus('error');
+            showToast(`Firebase auth/init failed: ${err?.code || err?.message || 'check config'}`, 'error');
           }
         };
 
