@@ -97,7 +97,7 @@
               <span id="cloudSyncText">Connecting...</span>
             </span>
             <button id="cloudSetupBtn" type="button" title="Configure Cloud Sync" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition no-print">
-              Cloud Setup
+              Cloud Config
             </button>
           </h1>
           <p class="text-xs text-slate-400">Ajanta Fill N Fly • 152706</p>
@@ -539,14 +539,24 @@
      * Cloud-Synced Real-Time Register
      *************************************************************************/
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    let firebaseConfig = null;
-    try {
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+    function resolveInjectedFirebaseConfig() {
+      const candidates = [
+        typeof __firebase_config !== 'undefined' ? __firebase_config : null,
+        window.__firebase_config,
+        window.firebaseConfig
+      ];
+      for (const raw of candidates) {
+        if (!raw) continue;
+        try {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        } catch (e) {
+          console.warn('Invalid injected firebase config:', e);
+        }
       }
-    } catch (e) {
-      console.warn('Invalid injected __firebase_config:', e);
+      return null;
     }
+    let firebaseConfig = resolveInjectedFirebaseConfig();
     const DEFAULT_MONTH = '2026-12';
     const DEFAULT_SALE_RATE = '86.98';
     const DEFAULT_PUR_RATE = '82.00';
@@ -929,9 +939,12 @@
 
     async function initCloudAndLoad() {
       if (!firebaseConfig) {
-        setSyncStatus('error', 'Cloud Config Missing');
+        firebaseConfig = resolveInjectedFirebaseConfig();
+      }
+      if (!firebaseConfig) {
+        setSyncStatus('error', 'Session Only (No Cloud)');
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'Click "Cloud Setup" to connect';
+        if (uidEl) uidEl.textContent = 'Click "Cloud Config" to connect';
         ensureMonth(state.currentMonth);
         renderAll();
         return;
@@ -2389,9 +2402,9 @@
         }
         hasLoadedInitialSnapshot = false;
         currentUser = null;
-        setSyncStatus('error', 'Cloud Config Missing');
+        setSyncStatus('error', 'Session Only (No Cloud)');
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'Click "Cloud Setup" to connect';
+        if (uidEl) uidEl.textContent = 'Click "Cloud Config" to connect';
         cloudModal.classList.add('hidden');
         showToast('Cloud config cleared (in-memory session active).');
       });
