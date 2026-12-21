@@ -577,6 +577,7 @@
     let hasLoadedInitialSnapshot = false;
     const lastSyncedMonthJson = {};
     let firebaseSdk = null;
+    let lastCloudError = '';
 
     async function loadFirebaseSdk() {
       if (firebaseSdk) return firebaseSdk;
@@ -585,6 +586,8 @@
       const fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
       firebaseSdk = {
         initializeApp: appMod.initializeApp,
+        getApps: appMod.getApps,
+        getApp: appMod.getApp,
         getAuth: authMod.getAuth,
         signInAnonymously: authMod.signInAnonymously,
         signInWithCustomToken: authMod.signInWithCustomToken,
@@ -608,8 +611,12 @@
     function setSyncStatus(mode, text) {
       const dot = document.getElementById('cloudSyncDot');
       const label = document.getElementById('cloudSyncText');
+      const badge = document.getElementById('cloudSyncBadge');
       if (!dot || !label) return;
       label.textContent = text;
+      if (badge && lastCloudError) {
+        badge.title = lastCloudError;
+      }
       const dotStyles = {
         connecting: 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse',
         saving: 'w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse',
@@ -965,6 +972,7 @@
     async function initCloudAndLoad() {
       if (!firebaseConfig) firebaseConfig = resolveInjectedFirebaseConfig();
       if (!firebaseConfig) {
+        lastCloudError = 'No Firebase config provided';
         setSyncStatus('error', 'Session Only');
         const uidEl = document.getElementById('cloudUserIdDisplay');
         if (uidEl) uidEl.textContent = 'Waiting for host cloud config';
@@ -974,31 +982,39 @@
       }
 
       try {
+        lastCloudError = '';
         setSyncStatus('connecting', 'Connecting...');
-        const appName = 'cng-dsr-cloud';
-        const existingApp = getApps().find(a => a.name === appName);
-        const app = existingApp ? getApp(appName) : initializeApp(firebaseConfig, appName);
+        const existingApps = typeof getApps === 'function' ? getApps() : [];
+        const appName = `cng_dsr_${firebaseConfig.projectId || 'default'}`;
+        const app = existingApps.some(a => a.name === appName)
+          ? getApp(appName)
+          : initializeApp(firebaseConfig, appName);
         auth = getAuth(app);
         db = getFirestore(app);
 
         const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-        if (!auth.currentUser) {
-          const cred = initialToken
+        let cred;
+        try {
+          cred = initialToken
             ? await signInWithCustomToken(auth, initialToken)
             : await signInAnonymously(auth);
-          currentUser = cred.user;
-        } else {
-          currentUser = auth.currentUser;
+        } catch (authErr) {
+          const authCode = authErr?.code || 'auth-error';
+          lastCloudError = `Auth failed (${authCode}): ${authErr?.message || authErr}`;
+          console.error('Cloud auth error:', authErr);
+          setSyncStatus('error', `Auth: ${authCode.replace('auth/', '')}`);
+          showToast(`Firebase Auth failed (${authCode}). Enable Anonymous Sign-In in aff-dsr console.`, 'error');
+          ensureMonth(state.currentMonth);
+          renderAll();
+          return;
         }
+        currentUser = cred.user;
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
         if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
         if (!currentUser) return;
 
-        if (unsubscribeMonths) {
-          unsubscribeMonths();
-          unsubscribeMonths = null;
-        }
+        if (unsubscribeMonths) unsubscribeMonths();
         unsubscribeMonths = onSnapshot(
           getMonthsCollectionRef(),
           (snapshot) => {
@@ -1043,21 +1059,24 @@
             });
             ensureMonth(state.currentMonth);
 
+            lastCloudError = '';
             renderAll();
             setSyncStatus('synced', 'Cloud Synced');
           },
           (error) => {
+            const code = error?.code || 'firestore-error';
+            lastCloudError = `Firestore (${code}): ${error?.message || error}`;
             console.error('Cloud listener error:', error);
-            const code = error?.code || 'sync-error';
-            setSyncStatus('error', `Offline (${code})`);
-            showToast(`Cloud sync blocked: ${code}. Check Firestore rules for aff-dsr.`, 'error');
+            setSyncStatus('error', code.replace('firestore/', ''));
+            showToast(`Firestore sync error (${code}). Check rules for /artifacts/${appId}/public/data/cng_months.`, 'error');
           }
         );
       } catch (err) {
+        const code = err?.code || 'init-error';
+        lastCloudError = `Init (${code}): ${err?.message || err}`;
         console.error('Cloud initialization error:', err);
-        const code = err?.code || 'auth-error';
         setSyncStatus('error', `Offline (${code})`);
-        showToast(`Could not connect to Firebase (${code}). Enable Anonymous Auth in aff-dsr.`, 'error');
+        showToast(`Cloud connection failed: ${lastCloudError}`, 'error');
         ensureMonth(state.currentMonth);
         renderAll();
       }
