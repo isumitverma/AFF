@@ -92,6 +92,10 @@
           <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight flex items-center gap-2">
             CNG DSR
             <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">8-Meter</span>
+            <span id="cloudSyncBadge" class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+              <span id="cloudSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="cloudSyncText">Connecting...</span>
+            </span>
           </h1>
           <p class="text-xs text-slate-400">Ajanta Fill N Fly • 152706</p>
         </div>
@@ -331,9 +335,9 @@
     <!-- TAB 2: MONTHLY HISTORY -->
     <section id="tab-history" class="hidden space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+        <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
           <h2 class="text-sm font-bold text-slate-800">Saved Monthly Statements</h2>
-          <p class="text-xs text-slate-500">All data persists locally in browser storage (<code class="bg-slate-200 px-1 rounded">cng_dsr_v1</code>)</p>
+          <p class="text-xs text-slate-500">Real-time Cloud Sync active • User ID: <code id="cloudUserIdDisplay" class="bg-slate-200 px-1.5 py-0.5 rounded text-slate-700 select-all">Connecting...</code></p>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left border-collapse">
@@ -469,31 +473,38 @@
     </div>
   </aside>
 
-  <!-- Generic Modal / Toast Notification -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 max-w-sm no-print"></div>
-
-  <!-- Summary Modal (for Invoice Import Result) -->
-  <div id="infoModalBackdrop" class="fixed inset-0 bg-slate-900/50 z-[70] hidden flex items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200">
-      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-        <h4 id="infoModalTitle" class="text-sm font-bold">Import Summary</h4>
-        <button id="closeInfoModalBtn" class="text-slate-400 hover:text-white">
+  <!-- Info / Import Summary Modal -->
+  <div id="infoModalBackdrop" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="infoModalTitle" class="text-sm font-bold">Notice</h3>
+        <button id="closeInfoModalBtn" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
-      <div id="infoModalBody" class="p-5 text-sm text-slate-700 space-y-2"></div>
-      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-right">
-        <button id="infoModalOkBtn" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">OK</button>
+      <div id="infoModalBody" class="p-5 text-sm text-slate-700"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button id="infoModalOkBtn" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+          OK
+        </button>
       </div>
     </div>
   </div>
 
-  <script>
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     /*************************************************************************
      * CNG DSR & PURCHASE RECONCILER — Ajanta Fill N Fly (152706)
-     * LocalStorage Key: cng_dsr_v1
+     * Cloud-Synced Real-Time Register
      *************************************************************************/
-    const STORAGE_KEY = 'cng_dsr_v1';
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
     const DEFAULT_MONTH = '2026-12';
     const DEFAULT_SALE_RATE = '86.98';
     const DEFAULT_PUR_RATE = '82.00';
@@ -503,12 +514,33 @@
     ];
     const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribeMonths = null;
+    let hasLoadedInitialSnapshot = false;
+    const lastSyncedMonthJson = {};
+
     let state = {
       currentMonth: DEFAULT_MONTH,
       months: {},      // { "YYYY-MM": { days: { "1": dayObj, ... }, invoices: [...] } }
       activeDrawerDay: null,
-      selectedMeterFilter: 'dsr' // 'dsr' | 1..8 | 'all'
+      selectedMeterFilter: 'dsr' // 'dsr' | 'all'
     };
+
+    function setSyncStatus(mode, text) {
+      const dot = document.getElementById('cloudSyncDot');
+      const label = document.getElementById('cloudSyncText');
+      if (!dot || !label) return;
+      label.textContent = text;
+      const dotStyles = {
+        connecting: 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse',
+        saving: 'w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse',
+        synced: 'w-1.5 h-1.5 rounded-full bg-emerald-400',
+        error: 'w-1.5 h-1.5 rounded-full bg-red-500'
+      };
+      dot.className = dotStyles[mode] || dotStyles.connecting;
+    }
 
     /* -------------------- Helpers & Formatters -------------------- */
     function daysInMonth(ym) {
@@ -787,31 +819,157 @@
       return { saleQty, purQty, qtyDiff, saleAmt, purAmt, margin, roundDiff, totalJump, resetCount };
     }
 
-    /* -------------------- Persistence -------------------- */
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && parsed.months) {
-            state.months = parsed.months;
-            if (parsed.currentMonth) state.currentMonth = parsed.currentMonth;
-          }
-        }
-      } catch (e) {
-        console.error('Failed to load state:', e);
-      }
-      ensureMonth(state.currentMonth);
+    /* -------------------- Cloud Persistence -------------------- */
+    function getMonthsCollectionRef() {
+      return collection(db, 'artifacts', appId, 'public', 'data', 'cng_months');
     }
 
-    function saveState() {
+    function getMonthDocRef(ym) {
+      return doc(db, 'artifacts', appId, 'public', 'data', 'cng_months', ym);
+    }
+
+    function serializeMonthPayload(mData) {
+      return JSON.stringify({
+        days: mData.days || {},
+        invoices: Array.isArray(mData.invoices) ? mData.invoices : []
+      });
+    }
+
+    async function saveState() {
+      if (!currentUser || !db) return;
+      const monthsToWrite = [];
+      Object.keys(state.months).forEach(ym => {
+        const serialized = serializeMonthPayload(state.months[ym]);
+        if (lastSyncedMonthJson[ym] !== serialized) {
+          monthsToWrite.push({ ym, serialized });
+        }
+      });
+
+      if (monthsToWrite.length === 0) return;
+
+      setSyncStatus('saving', 'Saving...');
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          currentMonth: state.currentMonth,
-          months: state.months
+        await Promise.all(monthsToWrite.map(async ({ ym, serialized }) => {
+          const cleanPayload = JSON.parse(serialized);
+          cleanPayload.updatedAt = Date.now();
+          cleanPayload.updatedBy = currentUser.uid;
+          lastSyncedMonthJson[ym] = serialized;
+          await setDoc(getMonthDocRef(ym), cleanPayload);
         }));
-      } catch (e) {
-        showToast('Storage warning: Could not save to localStorage.', 'error');
+        setSyncStatus('synced', 'Cloud Synced');
+      } catch (err) {
+        console.error('Cloud save error:', err);
+        setSyncStatus('error', 'Sync Error');
+        showToast('Could not save changes to cloud. Please check connection.', 'error');
+      }
+    }
+
+    async function deleteMonthFromCloud(ym) {
+      if (!currentUser || !db) return;
+      setSyncStatus('saving', 'Saving...');
+      try {
+        delete lastSyncedMonthJson[ym];
+        await deleteDoc(getMonthDocRef(ym));
+        setSyncStatus('synced', 'Cloud Synced');
+      } catch (err) {
+        console.error('Cloud delete error:', err);
+        setSyncStatus('error', 'Sync Error');
+        showToast('Failed to delete month from cloud.', 'error');
+      }
+    }
+
+    async function initCloudAndLoad() {
+      if (!firebaseConfig) {
+        setSyncStatus('error', 'Cloud Config Missing');
+        const uidEl = document.getElementById('cloudUserIdDisplay');
+        if (uidEl) uidEl.textContent = 'Unavailable (No Cloud Config)';
+        ensureMonth(state.currentMonth);
+        renderAll();
+        return;
+      }
+
+      try {
+        setSyncStatus('connecting', 'Connecting...');
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Rule 3: Authenticate FIRST before any cloud queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        const uidEl = document.getElementById('cloudUserIdDisplay');
+        if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
+
+        if (!currentUser) return;
+
+        // Subscribe to real-time updates (Rule 1 & Rule 2: simple collection query, sort in memory)
+        if (unsubscribeMonths) unsubscribeMonths();
+        unsubscribeMonths = onSnapshot(
+          getMonthsCollectionRef(),
+          (snapshot) => {
+            if (!currentUser) return;
+            const isFirst = !hasLoadedInitialSnapshot;
+            hasLoadedInitialSnapshot = true;
+
+            // Avoid interrupting active typing on local-write echo
+            if (!isFirst && snapshot.metadata.hasPendingWrites) {
+              setSyncStatus('synced', 'Cloud Synced');
+              return;
+            }
+
+            if (snapshot.empty) {
+              state.months = {};
+              ensureMonth(state.currentMonth);
+              renderAll();
+              saveState();
+              setSyncStatus('synced', 'Cloud Synced');
+              return;
+            }
+
+            const cloudMonths = {};
+            Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
+
+            snapshot.forEach(docSnap => {
+              const ym = docSnap.id;
+              const data = docSnap.data() || {};
+              cloudMonths[ym] = {
+                days: data.days || {},
+                invoices: Array.isArray(data.invoices) ? data.invoices : []
+              };
+            });
+
+            state.months = cloudMonths;
+            const sorted = Object.keys(state.months).sort();
+            if (isFirst && sorted.length > 0 && !state.months[state.currentMonth]) {
+              state.currentMonth = sorted[sorted.length - 1];
+            }
+            sorted.forEach(ym => {
+              ensureMonth(ym);
+              lastSyncedMonthJson[ym] = serializeMonthPayload(state.months[ym]);
+            });
+            ensureMonth(state.currentMonth);
+
+            renderAll();
+            setSyncStatus('synced', 'Cloud Synced');
+          },
+          (error) => {
+            console.error('Cloud listener error:', error);
+            setSyncStatus('error', 'Sync Error');
+            showToast('Real-time cloud sync error. Check permissions or network.', 'error');
+          }
+        );
+      } catch (err) {
+        console.error('Cloud initialization error:', err);
+        setSyncStatus('error', 'Offline');
+        showToast('Could not connect to cloud storage.', 'error');
+        ensureMonth(state.currentMonth);
+        renderAll();
       }
     }
 
@@ -1342,19 +1500,19 @@
       if (state.currentMonth === ym) {
         state.currentMonth = Object.keys(state.months).sort().reverse()[0];
       }
-      saveState();
+      deleteMonthFromCloud(ym);
       renderAll();
       showToast(`Deleted month ${formatMonthLabel(ym)}.`);
     }
 
-    /* -------------------- 8-Meter Drawer -------------------- */
+    /* -------------------- 8-Meter Slide-Over Drawer -------------------- */
     function openMeterDrawer(day) {
-      state.activeDrawerDay = day;
       const ym = state.currentMonth;
       const mData = ensureMonth(ym);
+      state.activeDrawerDay = day;
       const dayObj = mData.days[day];
 
-      // Cascade previous day closing into today's locked opening
+      // Auto-sync Opening from previous day's Closing if available
       if (day > 1) {
         const prevDay = mData.days[day - 1];
         dayObj.meters.forEach((m, idx) => {
@@ -1913,15 +2071,32 @@
       });
     }
 
-    /* -------------------- Event Bindings -------------------- */
-    window.addEventListener('DOMContentLoaded', () => {
-      loadState();
+    /* -------------------- Expose Handlers for Inline HTML Events -------------------- */
+    window.openDayInMetersTab = openDayInMetersTab;
+    window.updateDayField = updateDayField;
+    window.setMeterFilter = setMeterFilter;
+    window.openMeterDrawer = openMeterDrawer;
+    window.switchMonth = switchMonth;
+    window.exportMonthToExcel = exportMonthToExcel;
+    window.deleteMonth = deleteMonth;
+    window.fillRateDown = fillRateDown;
+
+    /* -------------------- Event Bindings & Bootstrap -------------------- */
+    function bootstrapApp() {
+      ensureMonth(state.currentMonth);
       renderAll();
+      initCloudAndLoad();
 
       // Tabs
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
       });
+
+      // Pull Prev Month Closings
+      const carryBtn = document.getElementById('carryForwardPrevMonthBtn');
+      if (carryBtn) {
+        carryBtn.addEventListener('click', pullPrevMonthClosings);
+      }
 
       // Month Picker & Arrows
       document.getElementById('monthPicker').addEventListener('change', (e) => {
@@ -1974,15 +2149,25 @@
         const file = e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = (ev) => {
+        reader.onload = async (ev) => {
           try {
             const parsed = JSON.parse(ev.target.result);
             if (parsed && parsed.months) {
+              const previousMonths = Object.keys(state.months);
+              const restoredMonths = Object.keys(parsed.months);
+              // Remove cloud months not present in restored backup
+              for (const oldYm of previousMonths) {
+                if (!restoredMonths.includes(oldYm)) {
+                  await deleteMonthFromCloud(oldYm);
+                }
+              }
+              Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
               state.months = parsed.months;
               state.currentMonth = parsed.currentMonth || DEFAULT_MONTH;
-              saveState();
+              ensureMonth(state.currentMonth);
+              await saveState();
               renderAll();
-              showToast('Backup restored successfully.');
+              showToast('Backup restored & synced to cloud.');
             } else {
               showToast('Invalid JSON backup structure.', 'error');
             }
@@ -2051,7 +2236,13 @@
       document.getElementById('infoModalOkBtn').addEventListener('click', () => {
         document.getElementById('infoModalBackdrop').classList.add('hidden');
       });
-    });
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
   </script>
 </body>
 </html>
