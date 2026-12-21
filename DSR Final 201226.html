@@ -4,11 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DSR — Diesel &amp; Petrol Daily Sales Register (Cloud Sync)</title>
-  <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -22,12 +20,9 @@
       }
     };
   </script>
-  <!-- React 18 & Babel Standalone -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
-  <!-- Firebase Modular SDK Bridge (v11.6.1) -->
   <script type="module">
     import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getFirestore, collection, doc, setDoc, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -45,9 +40,7 @@
     };
     window.dispatchEvent(new Event('firebase-sdk-ready'));
   </script>
-
   <style>
-    /* Crisp Excel-like borders and sticky date column */
     .excel-table th, .excel-table td {
       border: 1px solid #cbd5e1;
       padding: 4px 6px;
@@ -71,7 +64,6 @@
       z-index: 20;
       background-color: #e2e8f0;
     }
-    /* Remove number input spinner arrows throughout */
     input[type="number"]::-webkit-outer-spin-button,
     input[type="number"]::-webkit-inner-spin-button {
       -webkit-appearance: none;
@@ -89,9 +81,7 @@
   <script type="text/babel">
     const { useState, useMemo, useEffect, useRef, useCallback } = React;
 
-    // =========================================================================
-    // 0. FIREBASE CONFIG (aff-dsr Direct Firestore Sync)
-    // =========================================================================
+    // Live Firebase config for project aff-dsr (direct Firestore sync)
     const CUSTOM_FIREBASE_CONFIG = {
       apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
       authDomain: "aff-dsr.firebaseapp.com",
@@ -102,9 +92,6 @@
     };
     const DEFAULT_CUSTOM_STATION_ID = 'aff-dsr-dsr';
 
-    // =========================================================================
-    // 1. MULTI-MONTH BLANK INITIAL DSR STRUCTURE
-    // =========================================================================
     const STORAGE_KEY = 'dsr_excel_standalone_v3';
     const CUSTOM_FB_STORAGE_KEY = 'dsr_custom_firebase_config';
     const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -113,11 +100,7 @@
     const fmtInt = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)).toString() : '0');
     const fmtTime = (date) => {
       if (!date) return '';
-      try {
-        return new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      } catch (e) {
-        return '';
-      }
+      try { return new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
     };
 
     function createEmptySheet(year, monthIndex) {
@@ -125,28 +108,14 @@
         year,
         monthIndex,
         diesel: {
-          id: 'diesel',
-          name: 'DIESEL',
-          lossRate: 0.002,
-          lossLabel: 'HANDLING LOSS',
-          openingStock: 0,
-          nozzleNames: [
-            'METER 1', 'METER 2', 'METER 3', 'METER 4', 'METER 5',
-            'METER 6', 'METER 7', 'METER 8', 'METER 9', 'METER 10'
-          ],
+          id: 'diesel', name: 'DIESEL', lossRate: 0.002, lossLabel: 'HANDLING LOSS', openingStock: 0,
+          nozzleNames: ['METER 1', 'METER 2', 'METER 3', 'METER 4', 'METER 5', 'METER 6', 'METER 7', 'METER 8', 'METER 9', 'METER 10'],
           openingMeters: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-          tankConfigs: [
-            { id: 't1', dipLabel: '70 KL', stockLabel: '70 KL' },
-            { id: 't2', dipLabel: '45 KL', stockLabel: '45 KL' }
-          ],
+          tankConfigs: [{ id: 't1', dipLabel: '70 KL', stockLabel: '70 KL' }, { id: 't2', dipLabel: '45 KL', stockLabel: '45 KL' }],
           entries: []
         },
         petrol: {
-          id: 'petrol',
-          name: 'PETROL',
-          lossRate: 0.0075,
-          lossLabel: 'EVAPORATION & HANDLING LOSS',
-          openingStock: 0,
+          id: 'petrol', name: 'PETROL', lossRate: 0.0075, lossLabel: 'EVAPORATION & HANDLING LOSS', openingStock: 0,
           nozzleNames: ['METER 5', 'METER 6', 'METER 7', 'METER 8', 'METER 9', 'METER 10'],
           openingMeters: [0, 0, 0, 0, 0, 0],
           tankConfigs: [{ id: 't1', dipLabel: '20 KL', stockLabel: '20 KL' }],
@@ -157,12 +126,7 @@
 
     function createInitialStore() {
       const decKey = getMonthKey(2026, 11);
-      return {
-        activeKey: decKey,
-        sheets: {
-          [decKey]: createEmptySheet(2026, 11)
-        }
-      };
+      return { activeKey: decKey, sheets: { [decKey]: createEmptySheet(2026, 11) } };
     }
 
     function loadSavedCustomConfig() {
@@ -170,118 +134,74 @@
         const raw = localStorage.getItem(CUSTOM_FB_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed?.config && parsed.config.apiKey && parsed.config.projectId) {
-            return {
-              config: parsed.config,
-              stationId: (parsed.stationId || DEFAULT_CUSTOM_STATION_ID).trim() || DEFAULT_CUSTOM_STATION_ID
-            };
+          if (parsed?.config?.apiKey && parsed.config.projectId) {
+            return { config: parsed.config, stationId: (parsed.stationId || DEFAULT_CUSTOM_STATION_ID).trim() || DEFAULT_CUSTOM_STATION_ID };
           }
         }
       } catch (e) {}
-      if (CUSTOM_FIREBASE_CONFIG && CUSTOM_FIREBASE_CONFIG.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
-        return {
-          config: CUSTOM_FIREBASE_CONFIG,
-          stationId: DEFAULT_CUSTOM_STATION_ID
-        };
+      if (CUSTOM_FIREBASE_CONFIG?.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
+        return { config: CUSTOM_FIREBASE_CONFIG, stationId: DEFAULT_CUSTOM_STATION_ID };
       }
       return null;
     }
 
     function resolveFirebaseConnection() {
       const custom = loadSavedCustomConfig();
-      if (custom) {
-        return {
-          mode: 'custom',
-          config: custom.config,
-          workspaceId: custom.stationId,
-          appId: null
-        };
-      }
+      if (custom) return { mode: 'custom', config: custom.config, workspaceId: custom.stationId, appId: null };
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const envConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+          const envAppId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'default-app-id';
+          if (envConfig?.apiKey) return { mode: 'env', config: envConfig, workspaceId: envAppId, appId: envAppId };
+        }
+      } catch (e) {}
       return null;
     }
 
-    // =========================================================================
-    // 2. FULL 1..31 DAY EXCEL LEDGER ENGINE
-    // =========================================================================
     function buildExcelRows(product, totalDays) {
       const entryMap = {};
       (product.entries || []).forEach((e) => { entryMap[e.day] = e; });
-
       let prevClosing = Number(product.openingStock) || 0;
       let prevMeters = [...product.openingMeters];
-      let totalReceipt = 0;
-      let totalSale = 0;
-
+      let totalReceipt = 0, totalSale = 0;
       const rows = [];
       for (let day = 1; day <= totalDays; day++) {
         const entry = entryMap[day] || null;
         const openingStock = prevClosing;
         const receipt = entry ? Number(entry.receipt) || 0 : 0;
         const totalStock = openingStock + receipt;
-
         const nozzleSales = product.nozzleNames.map((_, idx) => {
           if (!entry) return 0;
           const curr = Number(entry.meters[idx] ?? prevMeters[idx] ?? 0);
           const prev = Number(prevMeters[idx] ?? 0);
           return curr > 0 ? curr - prev : 0;
         });
-
         const meterSale = nozzleSales.reduce((a, b) => a + b, 0);
         const testing = entry ? Number(entry.testing) || 0 : 0;
         const actualSale = meterSale - testing;
         const closingStock = Math.max(0, totalStock - actualSale);
-
         const tanks = entry
-          ? product.tankConfigs.map((_, i) => ({
-              dip: entry.tanks?.[i]?.dip ?? '',
-              stock: Number(entry.tanks?.[i]?.stock) || 0
-            }))
+          ? product.tankConfigs.map((_, i) => ({ dip: entry.tanks?.[i]?.dip ?? '', stock: Number(entry.tanks?.[i]?.stock) || 0 }))
           : product.tankConfigs.map(() => ({ dip: '', stock: 0 }));
-
         const dipStock = entry ? tanks.reduce((s, t) => s + t.stock, 0) : 0;
         const variation = entry && dipStock > 0 ? dipStock - closingStock : 0;
-
-        totalReceipt += receipt;
-        totalSale += actualSale;
-        prevClosing = closingStock;
-        if (entry) {
-          prevMeters = product.nozzleNames.map((_, idx) => Number(entry.meters[idx] ?? prevMeters[idx] ?? 0));
-        }
-
-        rows.push({
-          day, hasEntry: !!entry, openingStock, receipt, totalStock,
-          actualSale, closingStock, dipStock, variation, meterSale, testing,
-          tanks, meters: entry ? entry.meters : null, nozzleSales
-        });
+        totalReceipt += receipt; totalSale += actualSale; prevClosing = closingStock;
+        if (entry) prevMeters = product.nozzleNames.map((_, idx) => Number(entry.meters[idx] ?? prevMeters[idx] ?? 0));
+        rows.push({ day, hasEntry: !!entry, openingStock, receipt, totalStock, actualSale, closingStock, dipStock, variation, meterSale, testing, tanks, meters: entry ? entry.meters : null, nozzleSales });
       }
-
       const opStock = Number(product.openingStock) || 0;
       const grandTotalStock = opStock + totalReceipt;
       const finalClosingStock = Math.max(0, grandTotalStock - totalSale);
       const handlingLoss = Math.round(totalSale * (Number(product.lossRate) || 0));
       const actualClosingBalance = Math.max(0, finalClosingStock - handlingLoss);
-
-      return {
-        rows,
-        summary: {
-          opStock, totalReceipt, grandTotalStock, totalSale,
-          finalClosingStock, handlingLoss, actualClosingBalance,
-          lastMeters: prevMeters
-        }
-      };
+      return { rows, summary: { opStock, totalReceipt, grandTotalStock, totalSale, finalClosingStock, handlingLoss, actualClosingBalance, lastMeters: prevMeters } };
     }
 
-    // =========================================================================
-    // 3. MAIN APP
-    // =========================================================================
     function App() {
       const [store, setStore] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEY);
-          if (saved) {
-            const p = JSON.parse(saved);
-            if (p?.sheets && p?.activeKey) return p;
-          }
+          if (saved) { const p = JSON.parse(saved); if (p?.sheets && p?.activeKey) return p; }
         } catch (e) {}
         return createInitialStore();
       });
@@ -298,6 +218,7 @@
       const [cloudConfigVersion, setCloudConfigVersion] = useState(0);
       const [syncStatus, setSyncStatus] = useState('connecting');
       const [syncError, setSyncError] = useState('');
+      const [permissionDenied, setPermissionDenied] = useState(false);
       const [lastSyncedAt, setLastSyncedAt] = useState(null);
       const [syncedMonthCount, setSyncedMonthCount] = useState(0);
       const [cloudMeta, setCloudMeta] = useState({ mode: 'none', workspaceId: '', userId: '' });
@@ -305,10 +226,7 @@
       const cloudRef = useRef({ db: null, user: null, mode: 'none', workspaceId: '', appId: null });
 
       useEffect(() => {
-        if (window.__FIREBASE_SDK__) {
-          setSdkReady(true);
-          return;
-        }
+        if (window.__FIREBASE_SDK__) { setSdkReady(true); return; }
         const onReady = () => setSdkReady(true);
         window.addEventListener('firebase-sdk-ready', onReady);
         return () => window.removeEventListener('firebase-sdk-ready', onReady);
@@ -324,16 +242,12 @@
       }, []);
 
       const getSheetsCollectionRef = useCallback((sdk, db, mode, workspaceId, appId) => {
-        if (mode === 'env') {
-          return sdk.collection(db, 'artifacts', appId || 'default-app-id', 'public', 'data', 'dsr_sheets');
-        }
+        if (mode === 'env') return sdk.collection(db, 'artifacts', appId || 'default-app-id', 'public', 'data', 'dsr_sheets');
         return sdk.collection(db, 'stations', workspaceId || DEFAULT_CUSTOM_STATION_ID, 'dsr_sheets');
       }, []);
 
       const getSheetDocRef = useCallback((sdk, db, mode, workspaceId, appId, monthKey) => {
-        if (mode === 'env') {
-          return sdk.doc(db, 'artifacts', appId || 'default-app-id', 'public', 'data', 'dsr_sheets', monthKey);
-        }
+        if (mode === 'env') return sdk.doc(db, 'artifacts', appId || 'default-app-id', 'public', 'data', 'dsr_sheets', monthKey);
         return sdk.doc(db, 'stations', workspaceId || DEFAULT_CUSTOM_STATION_ID, 'dsr_sheets', monthKey);
       }, []);
 
@@ -341,36 +255,35 @@
         const sdk = window.__FIREBASE_SDK__;
         const { db, user, mode, workspaceId, appId } = cloudRef.current;
         if (!sdk || !db || !user || mode === 'none') return false;
-
+        if (permissionDenied) return false;
         setSyncStatus('syncing');
         try {
-          const ref = getSheetDocRef(sdk, db, mode, workspaceId, appId, monthKey);
-          await sdk.setDoc(ref, {
-            year: sheetData.year,
-            monthIndex: sheetData.monthIndex,
-            diesel: sheetData.diesel,
-            petrol: sheetData.petrol,
-            updatedAt: Date.now(),
-            updatedBy: user.uid
+          await sdk.setDoc(getSheetDocRef(sdk, db, mode, workspaceId, appId, monthKey), {
+            year: sheetData.year, monthIndex: sheetData.monthIndex, diesel: sheetData.diesel, petrol: sheetData.petrol,
+            updatedAt: Date.now(), updatedBy: user.uid
           });
           setLastSyncedAt(Date.now());
           setSyncStatus('synced');
           setSyncError('');
+          setPermissionDenied(false);
           return true;
         } catch (err) {
           console.error('Firestore write error:', err);
           setSyncStatus('offline');
-          setSyncError(err?.message || 'Failed to sync changes to cloud.');
+          if (err?.code === 'permission-denied') {
+            setPermissionDenied(true);
+            setSyncError('Firestore rules blocked access to stations/' + (workspaceId || DEFAULT_CUSTOM_STATION_ID) + '/dsr_sheets. Using local storage.');
+          } else {
+            setSyncError(err?.message || 'Failed to sync changes to cloud.');
+          }
           if (!silent) notify('Saved locally (Cloud sync failed)');
           return false;
         }
-      }, [getSheetDocRef, notify]);
-
+      }, [getSheetDocRef, notify, permissionDenied]);
       useEffect(() => {
         if (!sdkReady) return;
         const sdk = window.__FIREBASE_SDK__;
         const conn = resolveFirebaseConnection();
-
         if (!conn) {
           cloudRef.current = { db: null, user: null, mode: 'none', workspaceId: '', appId: null };
           setCloudMeta({ mode: 'none', workspaceId: '', userId: '' });
@@ -383,19 +296,17 @@
         let cancelled = false;
         setSyncStatus('connecting');
         setSyncError('');
+        setPermissionDenied(false);
 
         (async () => {
           try {
-            const existingApps = sdk.getApps();
-            for (const existing of existingApps) {
+            for (const existing of sdk.getApps()) {
               try { await sdk.deleteApp(existing); } catch (e) {}
             }
             if (cancelled) return;
-
             const app = sdk.initializeApp(conn.config);
             const db = sdk.getFirestore(app);
             const user = { uid: 'aff-dsr-direct' };
-
             cloudRef.current = { db, user, mode: conn.mode, workspaceId: conn.workspaceId, appId: conn.appId };
             setCloudMeta({ mode: conn.mode, workspaceId: conn.workspaceId, userId: user.uid });
 
@@ -404,50 +315,40 @@
               colRef,
               (snapshot) => {
                 if (cancelled) return;
+                setPermissionDenied(false);
                 const cloudSheets = {};
                 let count = 0;
                 snapshot.forEach((docSnap) => {
                   const data = docSnap.data();
-                  if (data && data.diesel && data.petrol) {
-                    cloudSheets[docSnap.id] = {
-                      year: data.year,
-                      monthIndex: data.monthIndex,
-                      diesel: data.diesel,
-                      petrol: data.petrol
-                    };
-                    count++;
-                  }
+                  if (data?.diesel && data?.petrol) { cloudSheets[docSnap.id] = { year: data.year, monthIndex: data.monthIndex, diesel: data.diesel, petrol: data.petrol }; count++; }
                 });
-
                 setSyncedMonthCount(count);
                 setLastSyncedAt(Date.now());
                 setSyncStatus('synced');
                 setSyncError('');
-
-                if (count > 0) {
-                  setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, ...cloudSheets } }));
-                }
+                if (count > 0) setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, ...cloudSheets } }));
               },
               (err) => {
                 if (cancelled) return;
-                console.error('Firestore snapshot error:', err);
                 setSyncStatus('offline');
-                setSyncError(err?.message || 'Real-time cloud listener disconnected.');
+                if (err?.code === 'permission-denied') {
+                  setPermissionDenied(true);
+                  setSyncError('Firestore rules blocked access to stations/' + conn.workspaceId + '/dsr_sheets. Using local storage.');
+                } else {
+                  console.error('Firestore snapshot error:', err);
+                  setSyncError(err?.message || 'Real-time cloud listener disconnected.');
+                }
               }
             );
           } catch (err) {
             if (cancelled) return;
             console.error('Firebase init error:', err);
-            cloudRef.current = { db: null, user: null, mode: 'none', workspaceId: '', appId: null };
             setSyncStatus('offline');
             setSyncError(err?.message || 'Could not connect to Firebase.');
           }
         })();
 
-        return () => {
-          cancelled = true;
-          if (typeof unsubSnapshot === 'function') unsubSnapshot();
-        };
+        return () => { cancelled = true; if (typeof unsubSnapshot === 'function') unsubSnapshot(); };
       }, [sdkReady, cloudConfigVersion, getSheetsCollectionRef]);
 
       const currentSheet = store.sheets[store.activeKey] || createEmptySheet(2026, 11);
@@ -462,47 +363,24 @@
       }, [product.entries, maxDays]);
 
       const nextAllowedDay = Math.min(lastEnteredDay + 1, maxDays);
-
       const isMonthCompleteForRollover = useMemo(() => {
-        const dieselDone = (currentSheet.diesel?.entries || []).some((e) => e.day === maxDays);
-        const petrolDone = (currentSheet.petrol?.entries || []).some((e) => e.day === maxDays);
-        return dieselDone && petrolDone;
+        const dDone = (currentSheet.diesel?.entries || []).some((e) => e.day === maxDays);
+        const pDone = (currentSheet.petrol?.entries || []).some((e) => e.day === maxDays);
+        return dDone && pDone;
       }, [currentSheet, maxDays]);
-
-      const handleOpenRollover = () => {
-        if (!isMonthCompleteForRollover) {
-          notify(`Complete Day ${maxDays} entries for both Diesel and Petrol before rolling over.`);
-          return;
-        }
-        setRolloverModal(true);
-      };
 
       const handleSelectMonthYear = (nextMonthIndex, nextYear) => {
         const key = getMonthKey(nextYear, nextMonthIndex);
-        setStore((prev) => {
-          if (prev.sheets[key]) return { ...prev, activeKey: key };
-          return {
-            ...prev,
-            activeKey: key,
-            sheets: { ...prev.sheets, [key]: createEmptySheet(nextYear, nextMonthIndex) }
-          };
-        });
+        setStore((prev) => prev.sheets[key] ? { ...prev, activeKey: key } : { ...prev, activeKey: key, sheets: { ...prev.sheets, [key]: createEmptySheet(nextYear, nextMonthIndex) } });
       };
 
       const openDayModal = (day) => {
         const hasEntry = (product.entries || []).some((e) => e.day === day);
         if (hasEntry) {
-          if (day !== lastEnteredDay) {
-            notify(`Only the last entry (Day ${lastEnteredDay}) can be edited.`);
-            return;
-          }
-          setEditDay(day);
-          return;
+          if (day !== lastEnteredDay) { notify(`Only the last entry (Day ${lastEnteredDay}) can be edited.`); return; }
+          setEditDay(day); return;
         }
-        if (day !== nextAllowedDay) {
-          notify(`Please enter Day ${nextAllowedDay} first.`);
-          return;
-        }
+        if (day !== nextAllowedDay) { notify(`Please enter Day ${nextAllowedDay} first.`); return; }
         setEditDay(day);
       };
 
@@ -511,11 +389,8 @@
         const sheet = store.sheets[activeKey] || createEmptySheet(year, monthIndex);
         const p = sheet[fuel];
         const idx = p.entries.findIndex((e) => e.day === payload.day);
-        const nextEntries = idx >= 0
-          ? p.entries.map((e, i) => (i === idx ? payload : e))
-          : [...p.entries, payload].sort((a, b) => a.day - b.day);
+        const nextEntries = idx >= 0 ? p.entries.map((e, i) => (i === idx ? payload : e)) : [...p.entries, payload].sort((a, b) => a.day - b.day);
         const updatedSheet = { ...sheet, [fuel]: { ...p, entries: nextEntries } };
-
         setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, [activeKey]: updatedSheet } }));
         setEditDay(null);
         notify(`Saved Day ${payload.day} (${product.name})`);
@@ -526,11 +401,7 @@
         const activeKey = store.activeKey;
         const sheet = store.sheets[activeKey];
         if (!sheet) return;
-        const updatedSheet = {
-          ...sheet,
-          [fuel]: { ...sheet[fuel], entries: sheet[fuel].entries.filter((e) => e.day !== day) }
-        };
-
+        const updatedSheet = { ...sheet, [fuel]: { ...sheet[fuel], entries: sheet[fuel].entries.filter((e) => e.day !== day) } };
         setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, [activeKey]: updatedSheet } }));
         setEditDay(null);
         notify(`Cleared Day ${day}`);
@@ -540,15 +411,7 @@
       const handleSaveOpening = (stock, meters) => {
         const activeKey = store.activeKey;
         const sheet = store.sheets[activeKey] || createEmptySheet(year, monthIndex);
-        const updatedSheet = {
-          ...sheet,
-          [fuel]: {
-            ...sheet[fuel],
-            openingStock: Number(stock) || 0,
-            openingMeters: meters.map((m) => Number(m) || 0)
-          }
-        };
-
+        const updatedSheet = { ...sheet, [fuel]: { ...sheet[fuel], openingStock: Number(stock) || 0, openingMeters: meters.map((m) => Number(m) || 0) } };
         setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, [activeKey]: updatedSheet } }));
         setOpeningModal(false);
         notify(`Updated ${product.name} Opening Stock & Meters`);
@@ -556,32 +419,16 @@
       };
 
       const handleRolloverNextMonth = (targetMonthIndex, targetYear) => {
-        if (!isMonthCompleteForRollover) {
-          setRolloverModal(false);
-          notify(`Complete Day ${maxDays} entries for both Diesel and Petrol before rolling over.`);
-          return;
-        }
+        if (!isMonthCompleteForRollover) { setRolloverModal(false); return; }
         const nextKey = getMonthKey(targetYear, targetMonthIndex);
-        const dieselLedger = buildExcelRows(currentSheet.diesel, maxDays).summary;
-        const petrolLedger = buildExcelRows(currentSheet.petrol, maxDays).summary;
-
+        const dSum = buildExcelRows(currentSheet.diesel, maxDays).summary;
+        const pSum = buildExcelRows(currentSheet.petrol, maxDays).summary;
         const nextSheet = createEmptySheet(targetYear, targetMonthIndex);
-        nextSheet.diesel = {
-          ...currentSheet.diesel,
-          openingStock: dieselLedger.actualClosingBalance,
-          openingMeters: dieselLedger.lastMeters,
-          entries: []
-        };
-        nextSheet.petrol = {
-          ...currentSheet.petrol,
-          openingStock: petrolLedger.actualClosingBalance,
-          openingMeters: petrolLedger.lastMeters,
-          entries: []
-        };
-
+        nextSheet.diesel = { ...currentSheet.diesel, openingStock: dSum.actualClosingBalance, openingMeters: dSum.lastMeters, entries: [] };
+        nextSheet.petrol = { ...currentSheet.petrol, openingStock: pSum.actualClosingBalance, openingMeters: pSum.lastMeters, entries: [] };
         setStore((prev) => ({ ...prev, activeKey: nextKey, sheets: { ...prev.sheets, [nextKey]: nextSheet } }));
         setRolloverModal(false);
-        notify(`Rolled over to ${MONTH_NAMES[targetMonthIndex]} ${targetYear} using Actual Closing Balance`);
+        notify(`Rolled over to ${MONTH_NAMES[targetMonthIndex]} ${targetYear}`);
         saveSheetToCloud(nextKey, nextSheet);
       };
 
@@ -590,20 +437,12 @@
         const meterCols = product.nozzleNames.flatMap((n) => [n, `${n} SALE`]);
         const headers = ['DATE', 'OPENING STOCK', 'RECEIPT STOCK', 'TOTAL STOCK', 'ACTUAL SALE', 'CLOSING STOCK', 'DIP STOCK', 'VARIATION (+/-)', 'METER SALE', 'TESTING', 'ACTUAL SALE', ...tankCols, ...meterCols];
         const lines = [headers.join(',')];
-        rows.forEach((r) => {
-          lines.push([
-            r.day, r.openingStock, r.receipt || '', r.totalStock, r.actualSale, r.closingStock,
-            r.dipStock, r.variation, r.meterSale, r.testing || '', r.actualSale,
-            ...r.tanks.flatMap((t) => [t.dip, t.stock || '']),
-            ...product.nozzleNames.flatMap((_, i) => [r.meters ? r.meters[i] : '', r.nozzleSales[i]])
-          ].join(','));
-        });
+        rows.forEach((r) => lines.push([r.day, r.openingStock, r.receipt || '', r.totalStock, r.actualSale, r.closingStock, r.dipStock, r.variation, r.meterSale, r.testing || '', r.actualSale, ...r.tanks.flatMap((t) => [t.dip, t.stock || '']), ...product.nozzleNames.flatMap((_, i) => [r.meters ? r.meters[i] : '', r.nozzleSales[i]])].join(',')));
         const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `DSR_${product.name}_${MONTH_NAMES[monthIndex]}_${year}.csv`;
         a.click();
-        notify(`Exported ${product.name} CSV`);
       };
 
       const handleBackup = () => {
@@ -612,7 +451,6 @@
         a.href = URL.createObjectURL(blob);
         a.download = `DSR_Backup_${store.activeKey}.json`;
         a.click();
-        notify('Downloaded JSON Backup');
       };
 
       const handleRestore = (e) => {
@@ -624,114 +462,58 @@
             const p = JSON.parse(String(ev.target?.result || ''));
             if (p?.sheets && p?.activeKey) {
               setStore(p);
-              const keys = Object.keys(p.sheets);
-              let synced = 0;
-              for (const k of keys) {
-                const ok = await saveSheetToCloud(k, p.sheets[k], true);
-                if (ok) synced++;
-              }
-              notify(synced > 0 ? `Restored & synced ${synced} month(s) to Cloud!` : 'Restored multi-month DSR Backup!');
-            } else if (p?.diesel && p?.petrol) {
-              const y = p.year ?? 2026;
-              const m = p.monthIndex ?? 11;
-              const key = getMonthKey(y, m);
-              const restoredSheet = { year: y, monthIndex: m, diesel: p.diesel, petrol: p.petrol };
-              setStore((prev) => ({ activeKey: key, sheets: { ...prev.sheets, [key]: restoredSheet } }));
-              const ok = await saveSheetToCloud(key, restoredSheet, true);
-              notify(ok ? 'Restored & synced month to Cloud!' : 'Restored DSR Month Backup!');
-            } else {
-              notify('Invalid DSR backup file');
+              for (const k of Object.keys(p.sheets)) await saveSheetToCloud(k, p.sheets[k], true);
+              notify('Restored multi-month DSR Backup!');
             }
-          } catch (err) {
-            notify('Could not read file');
-          } finally {
-            e.target.value = '';
-          }
+          } catch (err) { notify('Could not read file'); } finally { e.target.value = ''; }
         };
         reader.readAsText(file);
       };
 
       const handlePushCurrentMonth = async () => {
         const ok = await saveSheetToCloud(store.activeKey, currentSheet, true);
-        notify(ok ? `Pushed ${MONTH_NAMES[monthIndex]} ${year} to Cloud` : 'Cloud not connected — check config');
+        notify(ok ? `Pushed ${MONTH_NAMES[monthIndex]} ${year} to Cloud` : 'Cloud not connected — check rules/config');
       };
 
       const handlePullFromCloud = async () => {
         const sdk = window.__FIREBASE_SDK__;
         const { db, user, mode, workspaceId, appId } = cloudRef.current;
-        if (!sdk || !db || !user || mode === 'none') {
-          notify('Cloud not connected');
-          return;
-        }
+        if (!sdk || !db || !user || mode === 'none') { notify('Cloud not connected'); return; }
         setSyncStatus('syncing');
         try {
-          const colRef = getSheetsCollectionRef(sdk, db, mode, workspaceId, appId);
-          const snap = await sdk.getDocs(colRef);
+          const snap = await sdk.getDocs(getSheetsCollectionRef(sdk, db, mode, workspaceId, appId));
           const cloudSheets = {};
           let count = 0;
           snap.forEach((docSnap) => {
             const data = docSnap.data();
-            if (data && data.diesel && data.petrol) {
-              cloudSheets[docSnap.id] = { year: data.year, monthIndex: data.monthIndex, diesel: data.diesel, petrol: data.petrol };
-              count++;
-            }
+            if (data?.diesel && data?.petrol) { cloudSheets[docSnap.id] = { year: data.year, monthIndex: data.monthIndex, diesel: data.diesel, petrol: data.petrol }; count++; }
           });
-          setSyncedMonthCount(count);
-          setLastSyncedAt(Date.now());
-          setSyncStatus('synced');
-          if (count > 0) {
-            setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, ...cloudSheets } }));
-            notify(`Pulled ${count} month(s) from Cloud`);
-          } else {
-            notify('Cloud workspace is currently empty');
-          }
+          setSyncedMonthCount(count); setLastSyncedAt(Date.now()); setSyncStatus('synced'); setPermissionDenied(false);
+          if (count > 0) setStore((prev) => ({ ...prev, sheets: { ...prev.sheets, ...cloudSheets } }));
+          notify(`Pulled ${count} month(s) from Cloud`);
         } catch (err) {
-          console.error('Pull error:', err);
           setSyncStatus('offline');
-          setSyncError(err?.message || 'Failed to pull from cloud.');
+          if (err?.code === 'permission-denied') setPermissionDenied(true);
           notify('Failed to pull from Cloud');
         }
       };
 
       const handleSaveCustomConfig = (configObj, stationId) => {
-        try {
-          localStorage.setItem(CUSTOM_FB_STORAGE_KEY, JSON.stringify({
-            config: configObj,
-            stationId: (stationId || DEFAULT_CUSTOM_STATION_ID).trim() || DEFAULT_CUSTOM_STATION_ID
-          }));
-          setCloudConfigVersion((v) => v + 1);
-          notify('Saved custom Firebase config — reconnecting...');
-        } catch (e) {
-          notify('Could not save config locally');
-        }
+        localStorage.setItem(CUSTOM_FB_STORAGE_KEY, JSON.stringify({ config: configObj, stationId: (stationId || DEFAULT_CUSTOM_STATION_ID).trim() || DEFAULT_CUSTOM_STATION_ID }));
+        setCloudConfigVersion((v) => v + 1);
+        notify('Saved custom Firebase config — reconnecting...');
       };
 
       const handleResetCustomConfig = () => {
-        try { localStorage.removeItem(CUSTOM_FB_STORAGE_KEY); } catch (e) {}
+        localStorage.removeItem(CUSTOM_FB_STORAGE_KEY);
         setCloudConfigVersion((v) => v + 1);
         notify('Reset to default Firebase config');
       };
 
       const statusBadge = useMemo(() => {
-        if (syncStatus === 'synced') {
-          return {
-            dot: 'bg-emerald-500',
-            bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900',
-            label: lastSyncedAt ? `Cloud Synced • ${fmtTime(lastSyncedAt)}` : 'Cloud Synced'
-          };
-        }
-        if (syncStatus === 'syncing' || syncStatus === 'connecting') {
-          return {
-            dot: 'bg-amber-500 animate-pulse',
-            bg: 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900',
-            label: syncStatus === 'connecting' ? 'Connecting...' : 'Syncing...'
-          };
-        }
-        return {
-          dot: 'bg-rose-500',
-          bg: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700',
-          label: 'Local Only / Offline'
-        };
+        if (syncStatus === 'synced') return { dot: 'bg-emerald-500', bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900', label: lastSyncedAt ? `Cloud Synced • ${fmtTime(lastSyncedAt)}` : 'Cloud Synced' };
+        if (syncStatus === 'syncing' || syncStatus === 'connecting') return { dot: 'bg-amber-500 animate-pulse', bg: 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900', label: syncStatus === 'connecting' ? 'Connecting...' : 'Syncing...' };
+        return { dot: 'bg-rose-500', bg: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700', label: 'Local Only / Offline' };
       }, [syncStatus, lastSyncedAt]);
 
       return (
@@ -741,12 +523,8 @@
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold text-base text-slate-900">DSR Register</span>
                 <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-300">
-                  <button onClick={() => setFuel('diesel')} className={`px-3 py-1 rounded-md text-xs font-extrabold cursor-pointer ${fuel === 'diesel' ? 'bg-emerald-600 text-white' : 'text-slate-700'}`}>
-                    DIESEL (10 Nozzles)
-                  </button>
-                  <button onClick={() => setFuel('petrol')} className={`px-3 py-1 rounded-md text-xs font-extrabold cursor-pointer ${fuel === 'petrol' ? 'bg-blue-600 text-white' : 'text-slate-700'}`}>
-                    PETROL (6 Nozzles)
-                  </button>
+                  <button onClick={() => setFuel('diesel')} className={`px-3 py-1 rounded-md text-xs font-extrabold cursor-pointer ${fuel === 'diesel' ? 'bg-emerald-600 text-white' : 'text-slate-700'}`}>DIESEL (10 Nozzles)</button>
+                  <button onClick={() => setFuel('petrol')} className={`px-3 py-1 rounded-md text-xs font-extrabold cursor-pointer ${fuel === 'petrol' ? 'bg-blue-600 text-white' : 'text-slate-700'}`}>PETROL (6 Nozzles)</button>
                 </div>
                 <select value={monthIndex} onChange={(e) => handleSelectMonthYear(Number(e.target.value), year)} className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold">
                   {MONTH_NAMES.map((m, i) => <option key={m} value={i}>{m}</option>)}
@@ -754,121 +532,38 @@
                 <select value={year} onChange={(e) => handleSelectMonthYear(monthIndex, Number(e.target.value))} className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold">
                   {[2025, 2026, 2027, 2028].map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>
-                <button
-                  onClick={() => setCloudModal(true)}
-                  title="Open Cloud Sync & Firebase Settings"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer ${statusBadge.bg}`}
-                >
+                <button onClick={() => setCloudModal(true)} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer ${statusBadge.bg}`}>
                   <span className={`w-2 h-2 rounded-full ${statusBadge.dot}`}></span>
                   <span>{statusBadge.label}</span>
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <button onClick={() => setOpeningModal(true)} className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer">
-                  Opening Setup
-                </button>
-                <button
-                  onClick={handleOpenRollover}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
-                    isMonthCompleteForRollover
-                      ? 'bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-900 cursor-pointer'
-                      : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                  }`}
-                >
-                  Next Month Rollover
-                </button>
-                <button onClick={handleExportCSV} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
-                  Export CSV
-                </button>
-                <button onClick={handleBackup} className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold cursor-pointer">
-                  ↓ Backup
-                </button>
-                <button onClick={() => restoreRef.current?.click()} className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold cursor-pointer">
-                  ↑ Restore
-                </button>
+                <button onClick={() => setOpeningModal(true)} className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer">Opening Setup</button>
+                <button onClick={() => isMonthCompleteForRollover ? setRolloverModal(true) : notify(`Complete Day ${maxDays} for both Diesel and Petrol first.`)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold ${isMonthCompleteForRollover ? 'bg-blue-50 border-blue-300 text-blue-900 cursor-pointer' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'}`}>Next Month Rollover</button>
+                <button onClick={handleExportCSV} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">Export CSV</button>
+                <button onClick={handleBackup} className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold cursor-pointer">↓ Backup</button>
+                <button onClick={() => restoreRef.current?.click()} className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold cursor-pointer">↑ Restore</button>
                 <input ref={restoreRef} type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" />
               </div>
             </div>
           </header>
 
-          {toast && (
-            <div className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg">
-              {toast}
-            </div>
-          )}
+          {toast && <div className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg">{toast}</div>}
 
           <main className="w-full p-3 space-y-4">
             <div className="bg-white border border-slate-300 rounded-lg shadow-sm overflow-x-auto w-full">
               <table className="excel-table w-full text-[11px] font-mono border-collapse">
                 <thead>
                   <tr>
-                    <th className="sticky-col">DATE</th>
-                    <th>OPENING</th>
-                    <th>RECEIPT</th>
-                    <th>TOTAL</th>
-                    <th>ACTUAL</th>
-                    <th>CLOSING</th>
-                    <th>DIP</th>
-                    <th>VARIATION</th>
-                    <th>METER</th>
-                    <th>TESTING</th>
-                    <th>ACTUAL</th>
-                    {product.tankConfigs.map((t) => (
-                      <React.Fragment key={t.id}>
-                        <th className="bg-emerald-50">DIP</th>
-                        <th className="bg-emerald-50">STOCK</th>
-                      </React.Fragment>
-                    ))}
+                    <th className="sticky-col">DATE</th><th>OPENING</th><th>RECEIPT</th><th>TOTAL</th><th>ACTUAL</th><th>CLOSING</th><th>DIP</th><th>VARIATION</th><th>METER</th><th>TESTING</th><th>ACTUAL</th>
+                    {product.tankConfigs.map((t) => <React.Fragment key={t.id}><th className="bg-emerald-50">DIP</th><th className="bg-emerald-50">STOCK</th></React.Fragment>)}
                     <th className="bg-slate-200">DATE</th>
-                    {product.nozzleNames.map((n) => (
-                      <React.Fragment key={n}>
-                        <th>{n}</th>
-                        <th>SALE</th>
-                      </React.Fragment>
-                    ))}
-                  </tr>
-                  <tr>
-                    <th className="sticky-col"></th>
-                    <th>STOCK</th>
-                    <th>STOCK</th>
-                    <th>STOCK</th>
-                    <th>SALE</th>
-                    <th>STOCK</th>
-                    <th>STOCK</th>
-                    <th>(+/-)</th>
-                    <th>SALE</th>
-                    <th>---------</th>
-                    <th>SALE</th>
-                    {product.tankConfigs.map((t) => (
-                      <React.Fragment key={t.id}>
-                        <th className="bg-emerald-50">{t.dipLabel}</th>
-                        <th className="bg-emerald-50">{t.stockLabel}</th>
-                      </React.Fragment>
-                    ))}
-                    <th className="bg-amber-50 text-amber-900">OP. METER</th>
-                    {product.openingMeters.map((m, i) => (
-                      <React.Fragment key={i}>
-                        <th className="bg-amber-50 text-right font-mono">{fmtInt(m)}</th>
-                        <th className="bg-amber-50 text-slate-400">---------</th>
-                      </React.Fragment>
-                    ))}
+                    {product.nozzleNames.map((n) => <React.Fragment key={n}><th>{n}</th><th>SALE</th></React.Fragment>)}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr
-                      key={r.day}
-                      onClick={() => openDayModal(r.day)}
-                      className={`transition ${
-                        r.hasEntry
-                          ? r.day === lastEnteredDay
-                            ? 'bg-white hover:bg-blue-50/80 cursor-pointer'
-                            : 'bg-white hover:bg-slate-100 cursor-not-allowed'
-                          : r.day === nextAllowedDay
-                          ? 'bg-emerald-50/40 text-slate-600 hover:bg-emerald-100/60 cursor-pointer'
-                          : 'bg-slate-50/60 text-slate-300 cursor-not-allowed'
-                      }`}
-                    >
+                    <tr key={r.day} onClick={() => openDayModal(r.day)} className="bg-white hover:bg-blue-50/80 cursor-pointer">
                       <td className="sticky-col text-center font-bold text-slate-800">{r.day}</td>
                       <td className="text-right">{fmtInt(r.openingStock)}</td>
                       <td className="text-right font-bold text-blue-700">{r.receipt > 0 ? fmtInt(r.receipt) : '-'}</td>
@@ -876,27 +571,13 @@
                       <td className="text-right font-bold text-emerald-700">{fmtInt(r.actualSale)}</td>
                       <td className="text-right font-semibold">{fmtInt(r.closingStock)}</td>
                       <td className="text-right">{fmtInt(r.dipStock)}</td>
-                      <td className={`text-right font-bold ${r.variation < 0 ? 'text-rose-600' : r.variation > 0 ? 'text-emerald-600' : ''}`}>
-                        {fmtInt(r.variation)}
-                      </td>
+                      <td className="text-right font-bold">{fmtInt(r.variation)}</td>
                       <td className="text-right">{fmtInt(r.meterSale)}</td>
                       <td className="text-right">{r.testing > 0 ? fmtInt(r.testing) : '-'}</td>
                       <td className="text-right font-bold text-emerald-700">{fmtInt(r.actualSale)}</td>
-                      {r.tanks.map((t, idx) => (
-                        <React.Fragment key={idx}>
-                          <td className="text-right">{t.dip !== '' ? t.dip : ''}</td>
-                          <td className="text-right">{t.stock > 0 ? fmtInt(t.stock) : ''}</td>
-                        </React.Fragment>
-                      ))}
-                      <td className="text-center font-bold bg-slate-100 text-slate-800">{r.day}</td>
-                      {product.nozzleNames.map((_, i) => (
-                        <React.Fragment key={i}>
-                          <td className="text-right">{r.meters ? fmtInt(r.meters[i]) : ''}</td>
-                          <td className={`text-right font-bold ${r.nozzleSales[i] > 0 ? 'text-slate-900' : 'text-slate-400'}`}>
-                            {r.nozzleSales[i] > 0 ? fmtInt(r.nozzleSales[i]) : '-'}
-                          </td>
-                        </React.Fragment>
-                      ))}
+                      {r.tanks.map((t, idx) => <React.Fragment key={idx}><td className="text-right">{t.dip}</td><td className="text-right">{t.stock > 0 ? fmtInt(t.stock) : ''}</td></React.Fragment>)}
+                      <td className="text-center font-bold bg-slate-100">{r.day}</td>
+                      {product.nozzleNames.map((_, i) => <React.Fragment key={i}><td className="text-right">{r.meters ? fmtInt(r.meters[i]) : ''}</td><td className="text-right font-bold">{r.nozzleSales[i] > 0 ? fmtInt(r.nozzleSales[i]) : '-'}</td></React.Fragment>)}
                     </tr>
                   ))}
                 </tbody>
@@ -905,61 +586,24 @@
 
             <div className="bg-white border border-slate-300 rounded-lg shadow-sm overflow-x-auto max-w-xl">
               <table className="excel-table w-full text-xs font-mono">
-                <thead>
-                  <tr>
-                    <th></th>
-                    <th>OP. STOCK</th>
-                    <th>RECEIPT</th>
-                    <th>TOTAL</th>
-                    <th>TOTAL SALE</th>
-                    <th>CL. STOCK</th>
-                  </tr>
-                </thead>
+                <thead><tr><th></th><th>OP. STOCK</th><th>RECEIPT</th><th>TOTAL</th><th>TOTAL SALE</th><th>CL. STOCK</th></tr></thead>
                 <tbody>
-                  <tr className="font-extrabold text-slate-900">
-                    <td className="font-sans font-extrabold bg-slate-50">TOTAL</td>
-                    <td className="text-right">{fmtInt(summary.opStock)}</td>
-                    <td className="text-right text-blue-700">{fmtInt(summary.totalReceipt)}</td>
-                    <td className="text-right">{fmtInt(summary.grandTotalStock)}</td>
-                    <td className="text-right text-emerald-700">{fmtInt(summary.totalSale)}</td>
-                    <td className="text-right">{fmtInt(summary.finalClosingStock)}</td>
-                  </tr>
-                  <tr className="font-bold bg-amber-50/70">
-                    <td colSpan={3} className="font-sans text-right">{product.lossLabel}</td>
-                    <td className="text-right">{(product.lossRate * 100).toFixed(2)}%</td>
-                    <td className="text-right text-rose-700">{fmtInt(summary.handlingLoss)}</td>
-                    <td></td>
-                  </tr>
-                  <tr className="font-extrabold bg-slate-900 text-white">
-                    <td colSpan={4} className="font-sans text-right">ACTUAL CLOSING BALANCE</td>
-                    <td className="text-right text-emerald-300">{fmtInt(summary.actualClosingBalance)}</td>
-                    <td></td>
-                  </tr>
+                  <tr className="font-extrabold"><td className="font-sans bg-slate-50">TOTAL</td><td className="text-right">{fmtInt(summary.opStock)}</td><td className="text-right text-blue-700">{fmtInt(summary.totalReceipt)}</td><td className="text-right">{fmtInt(summary.grandTotalStock)}</td><td className="text-right text-emerald-700">{fmtInt(summary.totalSale)}</td><td className="text-right">{fmtInt(summary.finalClosingStock)}</td></tr>
+                  <tr className="font-bold bg-amber-50/70"><td colSpan={3} className="font-sans text-right">{product.lossLabel}</td><td className="text-right">{(product.lossRate * 100).toFixed(2)}%</td><td className="text-right text-rose-700">{fmtInt(summary.handlingLoss)}</td><td></td></tr>
+                  <tr className="font-extrabold bg-slate-900 text-white"><td colSpan={4} className="font-sans text-right">ACTUAL CLOSING BALANCE</td><td className="text-right text-emerald-300">{fmtInt(summary.actualClosingBalance)}</td><td></td></tr>
                 </tbody>
               </table>
             </div>
           </main>
 
-          {editDay !== null && (
-            <DayModal day={editDay} product={product} rows={rows} onClose={() => setEditDay(null)} onSave={handleSaveDay} onDelete={handleDeleteDay} />
-          )}
-          {openingModal && (
-            <OpeningModal product={product} onClose={() => setOpeningModal(false)} onSave={handleSaveOpening} />
-          )}
-          {rolloverModal && (
-            <RolloverModal
-              monthIndex={monthIndex}
-              year={year}
-              dieselSummary={buildExcelRows(currentSheet.diesel, maxDays).summary}
-              petrolSummary={buildExcelRows(currentSheet.petrol, maxDays).summary}
-              onClose={() => setRolloverModal(false)}
-              onConfirm={handleRolloverNextMonth}
-            />
-          )}
+          {editDay !== null && <DayModal day={editDay} product={product} rows={rows} onClose={() => setEditDay(null)} onSave={handleSaveDay} onDelete={handleDeleteDay} />}
+          {openingModal && <OpeningModal product={product} onClose={() => setOpeningModal(false)} onSave={handleSaveOpening} />}
+          {rolloverModal && <RolloverModal monthIndex={monthIndex} year={year} dieselSummary={buildExcelRows(currentSheet.diesel, maxDays).summary} petrolSummary={buildExcelRows(currentSheet.petrol, maxDays).summary} onClose={() => setRolloverModal(false)} onConfirm={handleRolloverNextMonth} />}
           {cloudModal && (
             <CloudModal
               syncStatus={syncStatus}
               syncError={syncError}
+              permissionDenied={permissionDenied}
               lastSyncedAt={lastSyncedAt}
               syncedMonthCount={syncedMonthCount}
               cloudMeta={cloudMeta}
@@ -980,150 +624,31 @@
       const prevRow = day > 1 ? rows.find((r) => r.day === day - 1) : null;
       const prevMeters = prevRow?.meters || product.openingMeters;
       const prevBookClosing = prevRow ? prevRow.closingStock : Number(product.openingStock) || 0;
-      const priorCumulativeSale = useMemo(() => rows.filter((r) => r.day < day).reduce((s, r) => s + (Number(r.actualSale) || 0), 0), [rows, day]);
-
       const [receipt, setReceipt] = useState(row?.hasEntry ? String(row.receipt) : '0');
       const [testing, setTesting] = useState(row?.hasEntry ? String(row.testing) : '0');
       const [meters, setMeters] = useState(row?.meters ? row.meters.map(String) : prevMeters.map(String));
       const [tanks, setTanks] = useState(row?.hasEntry ? row.tanks.map((t) => ({ dip: String(t.dip ?? ''), stock: String(t.stock ?? '') })) : product.tankConfigs.map(() => ({ dip: '', stock: '' })));
-      const [meterError, setMeterError] = useState('');
-      const [stockError, setStockError] = useState('');
-
-      const receiptRef = useRef(null);
-      const testingRef = useRef(null);
-      const meterRefs = useRef([]);
-      const dipRefs = useRef([]);
-      const stockRefs = useRef([]);
-
-      useEffect(() => {
-        setTimeout(() => {
-          if (meterRefs.current[0]) {
-            meterRefs.current[0].focus();
-            meterRefs.current[0].select();
-          }
-        }, 40);
-      }, [day]);
-
-      const preventScroll = (e) => e.currentTarget.blur();
-      const focusEl = (el) => { if (el) { el.focus(); if (typeof el.select === 'function') el.select(); } };
-      const handleEnterNext = (e, getNextEl) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const nextEl = typeof getNextEl === 'function' ? getNextEl() : getNextEl;
-          if (nextEl) focusEl(nextEl);
-          else handleSubmit(e);
-        }
-      };
-
-      const live = useMemo(() => {
-        let meterSale = 0;
-        const nozzleDiffs = product.nozzleNames.map((_, i) => {
-          const prev = Number(prevMeters[i]) || 0;
-          const curr = meters[i] === '' ? prev : Number(meters[i]) || 0;
-          const diff = curr - prev;
-          meterSale += diff;
-          return diff;
-        });
-        const recNum = Number(receipt) || 0;
-        const testNum = Number(testing) || 0;
-        const actualSale = meterSale - testNum;
-        const totalAvailable = prevBookClosing + recNum;
-        const exceedsStock = actualSale > totalAvailable;
-        const bookClosing = Math.max(0, totalAvailable - actualSale);
-        const dipStock = tanks.reduce((s, t) => s + (Number(t.stock) || 0), 0);
-        const variation = dipStock > 0 ? dipStock - bookClosing : 0;
-        const mtdSale = priorCumulativeSale + actualSale;
-        const allowableLoss = Math.max(0, mtdSale * (Number(product.lossRate) || 0));
-        const isWithinLimit = dipStock === 0 || variation >= -allowableLoss;
-        return { nozzleDiffs, meterSale, actualSale, totalAvailable, exceedsStock, bookClosing, dipStock, variation, allowableLoss, isWithinLimit };
-      }, [meters, receipt, testing, tanks, prevMeters, prevBookClosing, priorCumulativeSale, product]);
-
       const handleSubmit = (e) => {
-        if (e && e.preventDefault) e.preventDefault();
-        for (let i = 0; i < product.nozzleNames.length; i++) {
-          const raw = String(meters[i] ?? '').trim();
-          const prevVal = Number(prevMeters[i]) || 0;
-          if (raw === '' || Number.isNaN(Number(raw))) {
-            setMeterError(`Please enter a closing reading for ${product.nozzleNames[i]}.`);
-            if (meterRefs.current[i]) focusEl(meterRefs.current[i]);
-            return;
-          }
-          if (Number(raw) < prevVal) {
-            setMeterError(`${product.nozzleNames[i]} closing reading cannot be less than previous (${fmtInt(prevVal)}).`);
-            if (meterRefs.current[i]) focusEl(meterRefs.current[i]);
-            return;
-          }
-        }
-        setMeterError('');
-        if (live.exceedsStock) {
-          setStockError(`Actual sale (${fmtInt(live.actualSale)} L) cannot exceed total available stock (${fmtInt(live.totalAvailable)} L).`);
-          return;
-        }
-        setStockError('');
-        onSave({
-          day,
-          receipt: Number(receipt) || 0,
-          testing: Number(testing) || 0,
-          meters: meters.map((m) => Number(m)),
-          tanks: tanks.map((t) => ({ dip: t.dip === '' ? '' : Number(t.dip), stock: Number(t.stock) || 0 }))
-        });
+        e.preventDefault();
+        onSave({ day, receipt: Number(receipt) || 0, testing: Number(testing) || 0, meters: meters.map((m) => Number(m) || 0), tanks: tanks.map((t) => ({ dip: t.dip === '' ? '' : Number(t.dip), stock: Number(t.stock) || 0 })) });
       };
-
-      const lossPctLabel = (product.lossRate * 100).toFixed(2);
-
       return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-5">
-          <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-300 max-w-4xl w-full max-h-[94vh] overflow-y-auto p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">{product.name} — Day {day}</h2>
-                <p className="text-xs text-slate-500">Opening Stock: <strong className="font-mono text-slate-800">{fmtInt(prevBookClosing)} L</strong></p>
-              </div>
-              <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">Close</button>
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-300 max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex justify-between items-center"><h2 className="text-lg font-extrabold">{product.name} — Day {day}</h2><button type="button" onClick={onClose} className="text-xs font-bold">Close</button></div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div><label className="text-xs font-bold block mb-1">Receipt (L)</label><input type="number" value={receipt} onChange={(e) => setReceipt(e.target.value)} className="w-full px-3 py-2 rounded-xl border font-mono text-sm font-bold" /></div>
+              <div><label className="text-xs font-bold block mb-1">Testing (L)</label><input type="number" value={testing} onChange={(e) => setTesting(e.target.value)} className="w-full px-3 py-2 rounded-xl border font-mono text-sm font-bold" /></div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-bold text-slate-600 block mb-1">Receipt Stock (L)</label>
-                <input ref={receiptRef} type="number" step="any" onWheel={preventScroll} value={receipt} onChange={(e) => setReceipt(e.target.value)} onKeyDown={(e) => handleEnterNext(e, () => testingRef.current)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-600 block mb-1">Testing (L)</label>
-                <input ref={testingRef} type="number" step="any" onWheel={preventScroll} value={testing} onChange={(e) => setTesting(e.target.value)} onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[0])} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-extrabold" />
-              </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {product.nozzleNames.map((n, i) => <div key={n}><label className="text-[10px] font-bold block">{n}</label><input type="number" value={meters[i]} onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); }} className="w-full px-2 py-1.5 rounded-lg border font-mono text-xs font-bold" /></div>)}
             </div>
-            {meterError && <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{meterError}</div>}
-            {stockError && <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{stockError}</div>}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              {product.nozzleNames.map((n, i) => (
-                <div key={n} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1">
-                  <div className="text-[11px] font-bold text-slate-700">{n}</div>
-                  <input ref={(el) => (meterRefs.current[i] = el)} type="number" step="any" required onWheel={preventScroll} value={meters[i]} onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); setMeterError(''); }} onKeyDown={(e) => handleEnterNext(e, () => meterRefs.current[i + 1] || dipRefs.current[0] || null)} className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold text-right" />
-                </div>
-              ))}
+            <div className="grid sm:grid-cols-2 gap-3">
+              {product.tankConfigs.map((t, i) => <div key={t.id} className="p-3 rounded-xl bg-slate-50 border grid grid-cols-2 gap-2"><div className="col-span-2 text-xs font-bold">{t.dipLabel} Tank</div><input type="number" placeholder="Dip" value={tanks[i].dip} onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], dip: e.target.value }; setTanks(nx); }} className="px-2.5 py-1.5 rounded-lg border bg-white font-mono text-xs" /><input type="number" placeholder="Stock" value={tanks[i].stock} onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], stock: e.target.value }; setTanks(nx); }} className="px-2.5 py-1.5 rounded-lg border bg-white font-mono text-xs" /></div>)}
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
-              {product.tankConfigs.map((t, i) => (
-                <div key={t.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-3">
-                  <div className="col-span-2 text-xs font-extrabold text-slate-800">{t.dipLabel} Tank</div>
-                  <input ref={(el) => (dipRefs.current[i] = el)} type="number" step="any" onWheel={preventScroll} placeholder="Dip (cm)" value={tanks[i].dip} onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], dip: e.target.value }; setTanks(nx); }} className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-bold" />
-                  <input ref={(el) => (stockRefs.current[i] = el)} type="number" step="any" onWheel={preventScroll} placeholder="Stock (L)" value={tanks[i].stock} onChange={(e) => { const nx = [...tanks]; nx[i] = { ...nx[i], stock: e.target.value }; setTanks(nx); }} className="px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm font-extrabold" />
-                </div>
-              ))}
-            </div>
-            <div className="p-3.5 rounded-xl bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-6 gap-3 font-mono tabular-nums text-xs">
-              <div><div className="text-slate-400">Meter Sale</div><div className="font-extrabold">{fmtInt(live.meterSale)} L</div></div>
-              <div><div className="text-slate-400">Net Sale</div><div className="font-extrabold text-emerald-400">{fmtInt(live.actualSale)} L</div></div>
-              <div><div className="text-slate-400">Book Closing</div><div className="font-extrabold">{fmtInt(live.bookClosing)} L</div></div>
-              <div><div className="text-slate-400">Dip Stock</div><div className="font-extrabold text-blue-300">{fmtInt(live.dipStock)} L</div></div>
-              <div><div className="text-slate-400">Variation</div><div className="font-extrabold">{fmtInt(live.variation)} L</div></div>
-              <div><div className="text-slate-400">Limit ({lossPctLabel}%)</div><div className="font-extrabold">-{live.allowableLoss.toFixed(1)} L</div></div>
-            </div>
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-              {row?.hasEntry ? <button type="button" onClick={() => onDelete(day)} className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer">Clear Day {day}</button> : <span />}
-              <div className="flex gap-2">
-                <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">Save Day {day}</button>
-              </div>
+            <div className="flex justify-between pt-2 border-t">
+              {row?.hasEntry ? <button type="button" onClick={() => onDelete(day)} className="text-xs font-bold text-rose-600">Clear Day {day}</button> : <span />}
+              <div className="flex gap-2"><button type="button" onClick={onClose} className="px-4 py-2 text-xs font-bold">Cancel</button><button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Save Day {day}</button></div>
             </div>
           </form>
         </div>
@@ -1133,24 +658,15 @@
     function OpeningModal({ product, onClose, onSave }) {
       const [stock, setStock] = useState(String(product.openingStock || 0));
       const [meters, setMeters] = useState(product.openingMeters.map(String));
-      const preventScroll = (e) => e.currentTarget.blur();
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-300 max-w-2xl w-full p-6 space-y-4 shadow-xl">
-            <h2 className="text-base font-extrabold">{product.name} — Opening Stock &amp; OP. METER</h2>
-            <input type="number" step="any" onWheel={preventScroll} value={stock} onChange={(e) => setStock(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold" />
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              {product.nozzleNames.map((n, i) => (
-                <div key={n}>
-                  <label className="text-[10px] font-bold text-slate-500 block mb-0.5">{n}</label>
-                  <input type="number" step="any" onWheel={preventScroll} value={meters[i]} onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); }} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
-                </div>
-              ))}
+          <div className="bg-white rounded-2xl border max-w-xl w-full p-6 space-y-4">
+            <h2 className="text-base font-extrabold">{product.name} — Opening Setup</h2>
+            <input type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="w-full px-3 py-2 rounded-xl border font-mono text-sm font-bold" />
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {product.nozzleNames.map((n, i) => <div key={n}><label className="text-[10px] font-bold block">{n}</label><input type="number" value={meters[i]} onChange={(e) => { const nx = [...meters]; nx[i] = e.target.value; setMeters(nx); }} className="w-full px-2 py-1.5 rounded-lg border font-mono text-xs" /></div>)}
             </div>
-            <div className="flex justify-end gap-2">
-              <button onClick={onClose} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button>
-              <button onClick={() => onSave(stock, meters)} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer">Save Opening</button>
-            </div>
+            <div className="flex justify-end gap-2"><button onClick={onClose} className="px-4 py-2 text-xs font-bold">Cancel</button><button onClick={() => onSave(stock, meters)} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Save</button></div>
           </div>
         </div>
       );
@@ -1161,71 +677,67 @@
       const nextYear = monthIndex === 11 ? year + 1 : year;
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-300 max-w-lg w-full p-6 space-y-4 shadow-xl">
-            <h2 className="text-base font-extrabold text-slate-900">Start Next Month — {MONTH_NAMES[nextMonthIndex]} {nextYear}</h2>
-            <div className="grid sm:grid-cols-2 gap-3 font-mono text-xs">
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
-                <div className="font-sans font-extrabold text-emerald-900">DIESEL</div>
-                <div>Next Opening: {fmtInt(dieselSummary.actualClosingBalance)} L</div>
-              </div>
-              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1">
-                <div className="font-sans font-extrabold text-blue-900">PETROL</div>
-                <div>Next Opening: {fmtInt(petrolSummary.actualClosingBalance)} L</div>
-              </div>
+          <div className="bg-white rounded-2xl border max-w-md w-full p-6 space-y-4">
+            <h2 className="text-base font-extrabold">Roll Over to {MONTH_NAMES[nextMonthIndex]} {nextYear}</h2>
+            <div className="text-xs font-mono space-y-1">
+              <div>Diesel Next Opening: {fmtInt(dieselSummary.actualClosingBalance)} L</div>
+              <div>Petrol Next Opening: {fmtInt(petrolSummary.actualClosingBalance)} L</div>
             </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button>
-              <button type="button" onClick={() => onConfirm(nextMonthIndex, nextYear)} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">Roll Over</button>
-            </div>
+            <div className="flex justify-end gap-2"><button onClick={onClose} className="px-4 py-2 text-xs font-bold">Cancel</button><button onClick={() => onConfirm(nextMonthIndex, nextYear)} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Confirm</button></div>
           </div>
         </div>
       );
     }
 
-    function CloudModal({ syncStatus, syncError, lastSyncedAt, syncedMonthCount, cloudMeta, activeMonthLabel, onClose, onPushCurrent, onPullLatest, onSaveCustomConfig, onResetCustomConfig }) {
+    function CloudModal({ syncStatus, syncError, permissionDenied, lastSyncedAt, syncedMonthCount, cloudMeta, activeMonthLabel, onClose, onPushCurrent, onPullLatest, onSaveCustomConfig, onResetCustomConfig }) {
       const savedCustom = useMemo(() => loadSavedCustomConfig(), []);
       const [stationId, setStationId] = useState(savedCustom?.stationId || DEFAULT_CUSTOM_STATION_ID);
       const [configJson, setConfigJson] = useState(savedCustom?.config ? JSON.stringify(savedCustom.config, null, 2) : '');
-      const [configErr, setConfigErr] = useState('');
-      const isConnected = syncStatus === 'synced' || syncStatus === 'syncing';
-
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-300 max-w-lg w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-base font-extrabold text-slate-900">Cloud Sync &amp; Workspace</h2>
-              <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold cursor-pointer">Close</button>
-            </div>
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-              <div className="flex justify-between"><span className="font-bold text-slate-600">Status</span><span className="font-extrabold text-emerald-700">{syncStatus}</span></div>
-              <div className="flex justify-between"><span className="font-bold text-slate-600">Synced Months</span><span className="font-mono font-bold">{syncedMonthCount}</span></div>
-              <div className="flex justify-between"><span className="font-bold text-slate-600">Station ID</span><span className="font-mono font-bold">{cloudMeta.workspaceId || '—'}</span></div>
-              <div className="flex justify-between"><span className="font-bold text-slate-600">Last Synced</span><span className="font-mono font-bold">{lastSyncedAt ? fmtTime(lastSyncedAt) : '—'}</span></div>
+          <div className="bg-white rounded-2xl border max-w-lg w-full p-6 space-y-4">
+            <div className="flex justify-between items-center"><h2 className="text-base font-extrabold">Cloud Sync ({activeMonthLabel})</h2><button onClick={onClose} className="text-xs font-bold">Close</button></div>
+            <div className="p-3 rounded-xl bg-slate-50 border text-xs space-y-1">
+              <div><strong>Status:</strong> {syncStatus}</div>
+              <div><strong>Synced Months:</strong> {syncedMonthCount}</div>
+              <div><strong>Workspace:</strong> <span className="font-mono">{cloudMeta.workspaceId || '—'}</span></div>
+              <div><strong>Last Synced:</strong> <span className="font-mono">{lastSyncedAt ? fmtTime(lastSyncedAt) : '—'}</span></div>
             </div>
             {syncError && <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">{syncError}</div>}
+            {permissionDenied && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold">Firestore Rules Update Needed</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ruleText = `match /stations/{stationId}/dsr_sheets/{docId} {\n  allow read, write: if true;\n}`;
+                      const ta = document.createElement('textarea');
+                      ta.value = ruleText;
+                      document.body.appendChild(ta);
+                      ta.select();
+                      document.execCommand('copy');
+                      document.body.removeChild(ta);
+                    }}
+                    className="px-2 py-0.5 rounded bg-amber-200 hover:bg-amber-300 text-amber-950 font-bold text-[10px] cursor-pointer"
+                  >
+                    Copy Rule
+                  </button>
+                </div>
+                <p>Add a match rule for <code className="font-mono bg-amber-100 px-1 rounded">stations/{'{stationId}'}/dsr_sheets/{'{docId}'}</code> in Firebase Console → Firestore → Rules:</p>
+                <pre className="p-2 rounded bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto">{`match /stations/{stationId}/dsr_sheets/{docId} {\n  allow read, write: if true;\n}`}</pre>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" disabled={!isConnected} onClick={onPushCurrent} className="px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white disabled:bg-slate-200 cursor-pointer">Push {activeMonthLabel}</button>
-              <button type="button" disabled={!isConnected} onClick={onPullLatest} className="px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-blue-50 text-blue-900 border border-blue-300 disabled:bg-slate-100 cursor-pointer">Pull Latest</button>
+              <button onClick={onPushCurrent} className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">Push Current Month</button>
+              <button onClick={onPullLatest} className="px-3 py-2 rounded-xl bg-blue-50 border border-blue-300 text-blue-900 text-xs font-extrabold cursor-pointer">Pull Latest</button>
             </div>
-            <div className="space-y-2 border-t border-slate-200 pt-3">
-              <input type="text" value={stationId} onChange={(e) => setStationId(e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
-              <textarea rows={4} value={configJson} onChange={(e) => { setConfigJson(e.target.value); setConfigErr(''); }} className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-[11px]" />
-              {configErr && <div className="text-xs font-bold text-rose-600">{configErr}</div>}
-              <div className="flex justify-between gap-2">
-                <button type="button" onClick={onResetCustomConfig} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold cursor-pointer">Reset</button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      const parsed = JSON.parse(configJson.trim());
-                      if (!parsed?.apiKey || !parsed?.projectId) { setConfigErr('Missing apiKey or projectId.'); return; }
-                      onSaveCustomConfig(parsed, stationId);
-                    } catch (e) { setConfigErr('Invalid JSON.'); }
-                  }}
-                  className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold cursor-pointer"
-                >
-                  Save &amp; Connect
-                </button>
+            <div className="space-y-2 border-t pt-3">
+              <input value={stationId} onChange={(e) => setStationId(e.target.value)} className="w-full px-3 py-1.5 rounded-lg border font-mono text-xs" />
+              <textarea rows={4} value={configJson} onChange={(e) => setConfigJson(e.target.value)} className="w-full px-3 py-2 rounded-lg border font-mono text-[11px]" />
+              <div className="flex justify-between">
+                <button onClick={onResetCustomConfig} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold">Reset</button>
+                <button onClick={() => onSaveCustomConfig(JSON.parse(configJson), stationId)} className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">Save Config</button>
               </div>
             </div>
           </div>
