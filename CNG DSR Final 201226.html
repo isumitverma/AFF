@@ -927,7 +927,8 @@
     }
 
     async function saveState() {
-      if (!currentUser || !db) return;
+      if (!db) return;
+      const actorUid = currentUser?.uid || 'guest-device';
       const monthsToWrite = [];
       Object.keys(state.months).forEach(ym => {
         const serialized = serializeMonthPayload(state.months[ym]);
@@ -943,7 +944,7 @@
         await Promise.all(monthsToWrite.map(async ({ ym, serialized }) => {
           const cleanPayload = JSON.parse(serialized);
           cleanPayload.updatedAt = Date.now();
-          cleanPayload.updatedBy = currentUser.uid;
+          cleanPayload.updatedBy = actorUid;
           lastSyncedMonthJson[ym] = serialized;
           await setDoc(getMonthDocRef(ym), cleanPayload);
         }));
@@ -956,7 +957,7 @@
     }
 
     async function deleteMonthFromCloud(ym) {
-      if (!currentUser || !db) return;
+      if (!db) return;
       setSyncStatus('saving', 'Saving...');
       try {
         delete lastSyncedMonthJson[ym];
@@ -993,32 +994,29 @@
         db = getFirestore(app);
 
         const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-        let cred;
+        let authSucceeded = false;
         try {
-          cred = initialToken
+          const cred = initialToken
             ? await signInWithCustomToken(auth, initialToken)
             : await signInAnonymously(auth);
+          currentUser = cred.user;
+          authSucceeded = true;
         } catch (authErr) {
           const authCode = authErr?.code || 'auth-error';
-          lastCloudError = `Auth failed (${authCode}): ${authErr?.message || authErr}`;
-          console.error('Cloud auth error:', authErr);
-          setSyncStatus('error', `Auth: ${authCode.replace('auth/', '')}`);
-          showToast(`Firebase Auth failed (${authCode}). Enable Anonymous Sign-In in aff-dsr console.`, 'error');
-          ensureMonth(state.currentMonth);
-          renderAll();
-          return;
+          lastCloudError = `Auth (${authCode}): ${authErr?.message || authErr}`;
+          console.warn('Cloud auth fallback to Firestore:', authErr);
+          currentUser = null;
         }
-        currentUser = cred.user;
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl && currentUser) uidEl.textContent = currentUser.uid;
-        if (!currentUser) return;
+        if (uidEl) {
+          uidEl.textContent = currentUser ? currentUser.uid : 'Direct Firestore (No Auth)';
+        }
 
         if (unsubscribeMonths) unsubscribeMonths();
         unsubscribeMonths = onSnapshot(
           getMonthsCollectionRef(),
           (snapshot) => {
-            if (!currentUser) return;
             const isFirst = !hasLoadedInitialSnapshot;
             hasLoadedInitialSnapshot = true;
 
@@ -1061,14 +1059,14 @@
 
             lastCloudError = '';
             renderAll();
-            setSyncStatus('synced', 'Cloud Synced');
+            setSyncStatus('synced', authSucceeded ? 'Cloud Synced' : 'Cloud Synced (Open)');
           },
           (error) => {
             const code = error?.code || 'firestore-error';
-            lastCloudError = `Firestore (${code}): ${error?.message || error}`;
+            lastCloudError = `${lastCloudError ? lastCloudError + ' | ' : ''}Firestore (${code}): ${error?.message || error}`;
             console.error('Cloud listener error:', error);
-            setSyncStatus('error', code.replace('firestore/', ''));
-            showToast(`Firestore sync error (${code}). Check rules for /artifacts/${appId}/public/data/cng_months.`, 'error');
+            setSyncStatus('error', `Auth Off / ${code.replace('firestore/', '')}`);
+            showToast('Enable Anonymous Auth in Firebase Console (aff-dsr → Authentication → Sign-in method) or allow Firestore access.', 'error');
           }
         );
       } catch (err) {
