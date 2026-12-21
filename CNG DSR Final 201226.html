@@ -13,13 +13,11 @@
     * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     body { background-color: #f1f5f9; color: #0f172a; }
-    /* Clean scrollbars */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-    /* Input appearance inside tables */
     .cell-input {
       background: transparent;
       border: 1px solid transparent;
@@ -48,15 +46,9 @@
       cursor: not-allowed;
     }
 
-    /* Slide-over transition */
-    .drawer-backdrop {
-      transition: opacity 0.2s ease;
-    }
-    .drawer-panel {
-      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    }
+    .drawer-backdrop { transition: opacity 0.2s ease; }
+    .drawer-panel { transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
 
-    /* Print Styles */
     @media print {
       body { background: #ffffff !important; color: #000000 !important; font-size: 10px !important; }
       .no-print { display: none !important; }
@@ -74,14 +66,11 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- Hidden File Inputs -->
   <input type="file" id="invoiceFileInput" accept=".xls,.xlsx,.csv,.htm,.html" class="hidden" />
   <input type="file" id="restoreJsonInput" accept=".json" class="hidden" />
 
-  <!-- Header & Controls Bar -->
   <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30 no-print">
     <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <!-- Brand -->
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shadow-sm">
           <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -104,9 +93,7 @@
         </div>
       </div>
 
-      <!-- Month Selector & Actions -->
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Month Switcher -->
         <div class="flex items-center bg-slate-800 border border-slate-700 rounded-lg p-1 gap-1">
           <button id="prevMonthBtn" title="Previous Month" class="p-1.5 rounded-md hover:bg-slate-700 text-slate-300 hover:text-white transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -117,36 +104,30 @@
           </button>
         </div>
 
-        <!-- + New Month Rollover -->
         <button id="newMonthBtn" title="Create next month carrying forward last closings & rates" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-semibold transition">
           <span>+ New Month</span>
         </button>
 
-        <!-- Import Invoice -->
         <button id="importInvoiceBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
           <span>Import Invoice</span>
         </button>
 
-        <!-- Export Excel -->
         <button id="exportExcelBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 text-xs sm:text-sm font-semibold transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           <span>Export .xlsx</span>
         </button>
 
-        <!-- Backup JSON -->
         <button id="backupJsonBtn" title="Backup all months as JSON" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
           <span class="hidden md:inline">Backup</span>
         </button>
 
-        <!-- Restore JSON -->
         <button id="restoreJsonBtn" title="Restore from JSON backup" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span class="hidden md:inline">Restore</span>
         </button>
 
-        <!-- Print -->
         <button onclick="window.print()" title="Print Monthly Report" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
           <span class="hidden md:inline">Print</span>
@@ -154,7 +135,6 @@
       </div>
     </div>
 
-    <!-- Navigation Tabs -->
     <div class="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 border-t border-slate-800">
       <button data-tab="dsr" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-emerald-400 text-emerald-300 transition">
         Daily DSR &amp; Statement
@@ -172,7 +152,6 @@
     </div>
   </header>
 
-  <!-- Print Header -->
   <div class="print-only px-4 pt-2 pb-3 border-b border-slate-300 mb-3">
     <div class="flex justify-between items-end">
       <div>
@@ -186,12 +165,8 @@
     </div>
   </div>
 
-  <!-- Main Content -->
   <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-
-    <!-- TAB 1: DAILY DSR & STATEMENT -->
     <section id="tab-dsr" class="space-y-5">
-      <!-- Top Summary Strip: CNG Monthly Statement -->
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
           <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sale Litres / kg</p>
@@ -223,7 +198,6 @@
         </div>
       </div>
 
-      <!-- Daily Register Table -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
           <div class="flex items-center gap-2">
@@ -253,17 +227,12 @@
                 <th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap">Jump</th>
               </tr>
             </thead>
-            <tbody id="dailyTableBody" class="divide-y divide-slate-100 tabular-nums">
-              <!-- Populated by JS -->
-            </tbody>
-            <tfoot id="dailyTableFoot" class="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900 tabular-nums">
-              <!-- Populated by JS -->
-            </tfoot>
+            <tbody id="dailyTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            <tfoot id="dailyTableFoot" class="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900 tabular-nums"></tfoot>
           </table>
         </div>
       </div>
 
-      <!-- Exact Excel-Style CNG Monthly Statement Table -->
       <div class="max-w-md bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden">
         <div class="bg-slate-900 text-white text-center py-2 px-4 text-xs font-bold tracking-wider uppercase">
           CNG Monthly Statement
@@ -303,7 +272,6 @@
       </div>
     </section>
 
-    <!-- TAB 1B: DEDICATED 8-METER SHEET MODULE -->
     <section id="tab-meters" class="hidden space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
@@ -311,31 +279,21 @@
             <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
               <span id="metersTabMonthTitle">December 2026</span> — 8-Meter DSR Sheet
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Clean day-by-day view matching the Daily DSR. Click any day's <strong>Edit</strong> button or switch to a meter pill (<strong>M1–M8</strong>) to enter readings.</p>
+            <p class="text-xs text-slate-500 mt-0.5">Clean day-by-day view matching the Daily DSR. Click any day's <strong>Edit</strong> button or switch to <strong>Entry View (All 8)</strong> to enter readings.</p>
           </div>
-          <!-- Meter Filter Pills -->
-          <div class="flex flex-wrap items-center gap-1" id="meterFilterBar">
-            <!-- Populated by JS -->
-          </div>
+          <div class="flex flex-wrap items-center gap-1" id="meterFilterBar"></div>
         </div>
 
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left border-collapse">
-            <thead id="metersModuleHead">
-              <!-- Populated by JS -->
-            </thead>
-            <tbody id="metersModuleBody" class="divide-y divide-slate-100 tabular-nums">
-              <!-- Populated by JS -->
-            </tbody>
-            <tfoot id="metersModuleFoot" class="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900 tabular-nums">
-              <!-- Populated by JS -->
-            </tfoot>
+            <thead id="metersModuleHead"></thead>
+            <tbody id="metersModuleBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            <tfoot id="metersModuleFoot" class="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900 tabular-nums"></tfoot>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: MONTHLY HISTORY -->
     <section id="tab-history" class="hidden space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
@@ -356,15 +314,12 @@
                 <th class="py-2.5 px-4 font-semibold text-center">Actions</th>
               </tr>
             </thead>
-            <tbody id="historyTableBody" class="divide-y divide-slate-100 tabular-nums">
-              <!-- Populated by JS -->
-            </tbody>
+            <tbody id="historyTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 3: INVOICE LOG -->
     <section id="tab-invoices" class="hidden space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
@@ -390,20 +345,15 @@
                 <th class="py-2.5 px-3 font-semibold text-right">Net Amount (₹)</th>
               </tr>
             </thead>
-            <tbody id="invoiceLogTableBody" class="divide-y divide-slate-100 tabular-nums">
-              <!-- Populated by JS -->
-            </tbody>
+            <tbody id="invoiceLogTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
           </table>
         </div>
       </div>
     </section>
-
   </main>
 
-  <!-- 8-Meter Slide-Over Drawer -->
   <div id="meterDrawerBackdrop" class="drawer-backdrop fixed inset-0 bg-slate-900/50 z-40 hidden opacity-0 no-print"></div>
   <aside id="meterDrawer" class="drawer-panel fixed top-0 right-0 h-full w-full max-w-3xl bg-white shadow-2xl z-50 flex flex-col translate-x-full no-print">
-    <!-- Drawer Header -->
     <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
       <div>
         <h3 class="text-base font-bold flex items-center gap-2">
@@ -417,7 +367,6 @@
       </button>
     </div>
 
-    <!-- Drawer Content -->
     <div class="flex-1 overflow-y-auto p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
         <div class="text-xs text-slate-600" id="drawerOpeningRuleHint">
@@ -438,9 +387,7 @@
               <th class="py-2.5 px-2 text-left font-semibold">Remarks / Reason</th>
             </tr>
           </thead>
-          <tbody id="meterDrawerBody" class="divide-y divide-slate-100 tabular-nums">
-            <!-- M1..M8 injected by JS -->
-          </tbody>
+          <tbody id="meterDrawerBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
           <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-bold tabular-nums">
             <tr>
               <td class="py-2.5 px-3 text-slate-700">Total</td>
@@ -460,7 +407,6 @@
       </div>
     </div>
 
-    <!-- Drawer Footer -->
     <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
       <button id="drawerPrevDayBtn" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition">
         ← Previous Day
@@ -476,7 +422,6 @@
     </div>
   </aside>
 
-  <!-- Info / Import Summary Modal -->
   <div id="infoModalBackdrop" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
       <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
@@ -494,7 +439,6 @@
     </div>
   </div>
 
-  <!-- Cloud Config Modal -->
   <div id="cloudConfigModalBackdrop" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
       <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
@@ -505,7 +449,7 @@
       </div>
       <div class="p-5 space-y-3 text-sm text-slate-700">
         <p class="text-xs text-slate-500">
-          Uses your host's Firebase config automatically when deployed. If testing standalone, paste your Firebase config JSON below.
+          Uses your host's Firebase config automatically when deployed. To avoid committing API keys to GitHub, paste your Firebase config JSON here in the browser or inject it via hosting.
         </p>
         <textarea id="cloudConfigTextarea" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
           class="w-full font-mono text-xs p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500"></textarea>
@@ -526,7 +470,6 @@
     </div>
   </div>
 
-  <!-- Toast Container -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
 
   <script type="module">
@@ -534,32 +477,31 @@
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    /*************************************************************************
-     * CNG DSR & PURCHASE RECONCILER — Ajanta Fill N Fly (152706)
-     * Cloud-Synced Real-Time Register
-     *************************************************************************/
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
-      authDomain: "aff-dsr.firebaseapp.com",
-      projectId: "aff-dsr",
-      storageBucket: "aff-dsr.firebasestorage.app",
-      messagingSenderId: "498254241727",
-      appId: "1:498254241727:web:5206ca6b21907096f30b0a"
-    };
+    const CLOUD_CONFIG_STORAGE_KEY = 'aff_cng_dsr_firebase_config_v1';
+
     function resolveInjectedFirebaseConfig() {
       const raw = typeof __firebase_config !== 'undefined'
         ? __firebase_config
         : (window.__firebase_config || window.firebaseConfig || null);
-      if (!raw) return DEFAULT_FIREBASE_CONFIG;
-      try {
-        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        return (parsed && parsed.apiKey && parsed.projectId) ? parsed : DEFAULT_FIREBASE_CONFIG;
-      } catch (e) {
-        console.warn('Invalid injected firebase config:', e);
-        return DEFAULT_FIREBASE_CONFIG;
+      if (raw) {
+        try {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        } catch (e) {
+          console.warn('Invalid injected firebase config:', e);
+        }
       }
+      try {
+        const saved = sessionStorage.getItem(CLOUD_CONFIG_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        }
+      } catch (_) {}
+      return null;
     }
+
     let firebaseConfig = resolveInjectedFirebaseConfig();
     const DEFAULT_MONTH = '2026-12';
     const DEFAULT_SALE_RATE = '86.98';
@@ -576,36 +518,13 @@
     let unsubscribeMonths = null;
     let hasLoadedInitialSnapshot = false;
     const lastSyncedMonthJson = {};
-    let firebaseSdk = null;
     let lastCloudError = '';
-
-    async function loadFirebaseSdk() {
-      if (firebaseSdk) return firebaseSdk;
-      const appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
-      const authMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
-      const fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
-      firebaseSdk = {
-        initializeApp: appMod.initializeApp,
-        getApps: appMod.getApps,
-        getApp: appMod.getApp,
-        getAuth: authMod.getAuth,
-        signInAnonymously: authMod.signInAnonymously,
-        signInWithCustomToken: authMod.signInWithCustomToken,
-        getFirestore: fsMod.getFirestore,
-        doc: fsMod.doc,
-        setDoc: fsMod.setDoc,
-        deleteDoc: fsMod.deleteDoc,
-        onSnapshot: fsMod.onSnapshot,
-        collection: fsMod.collection
-      };
-      return firebaseSdk;
-    }
 
     let state = {
       currentMonth: DEFAULT_MONTH,
-      months: {},      // { "YYYY-MM": { days: { "1": dayObj, ... }, invoices: [...] } }
+      months: {},
       activeDrawerDay: null,
-      selectedMeterFilter: 'dsr' // 'dsr' | 'all'
+      selectedMeterFilter: 'dsr'
     };
 
     function setSyncStatus(mode, text) {
@@ -614,9 +533,7 @@
       const badge = document.getElementById('cloudSyncBadge');
       if (!dot || !label) return;
       label.textContent = text;
-      if (badge && lastCloudError) {
-        badge.title = lastCloudError;
-      }
+      if (badge && lastCloudError) badge.title = lastCloudError;
       const dotStyles = {
         connecting: 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse',
         saving: 'w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse',
@@ -626,7 +543,6 @@
       dot.className = dotStyles[mode] || dotStyles.connecting;
     }
 
-    /* -------------------- Helpers & Formatters -------------------- */
     function daysInMonth(ym) {
       const [y, m] = ym.split('-').map(Number);
       return new Date(y, m, 0).getDate();
@@ -651,23 +567,13 @@
       return Number.isFinite(n) ? n : 0;
     }
 
-    function fmtQty(v) {
-      const n = toNum(v);
-      return n.toFixed(3);
-    }
-
+    function fmtQty(v) { return toNum(v).toFixed(3); }
     function fmtAmt(v) {
       const n = toNum(v);
       return n === 0 ? '-' : n.toFixed(2);
     }
-
-    function fmtQtyAlways(v) {
-      return toNum(v).toFixed(3);
-    }
-
-    function fmtAmtAlways(v) {
-      return toNum(v).toFixed(2);
-    }
+    function fmtQtyAlways(v) { return toNum(v).toFixed(3); }
+    function fmtAmtAlways(v) { return toNum(v).toFixed(2); }
 
     function createEmptyMeters() {
       const meters = [];
@@ -678,18 +584,10 @@
     }
 
     function createEmptyDay(saleRate = '', purRate = '') {
-      return {
-        meters: createEmptyMeters(),
-        saleRate: saleRate,
-        purQty: '',
-        purRate: purRate,
-        purAmt: ''
-      };
+      return { meters: createEmptyMeters(), saleRate, purQty: '', purRate, purAmt: '' };
     }
 
-    function getSortedMonths() {
-      return Object.keys(state.months).sort();
-    }
+    function getSortedMonths() { return Object.keys(state.months).sort(); }
 
     function isFirstMonthDay1(ym, day) {
       const sorted = getSortedMonths();
@@ -705,16 +603,10 @@
         const prevData = state.months[prevYm];
         const prevDays = daysInMonth(prevYm);
         for (let d = prevDays; d >= 1; d--) {
-          if (prevData.days[d] && prevData.days[d].saleRate !== '') {
-            saleRate = prevData.days[d].saleRate;
-            break;
-          }
+          if (prevData.days[d] && prevData.days[d].saleRate !== '') { saleRate = prevData.days[d].saleRate; break; }
         }
         for (let d = prevDays; d >= 1; d--) {
-          if (prevData.days[d] && prevData.days[d].purRate !== '') {
-            purRate = prevData.days[d].purRate;
-            break;
-          }
+          if (prevData.days[d] && prevData.days[d].purRate !== '') { purRate = prevData.days[d].purRate; break; }
         }
       }
       return { saleRate, purRate };
@@ -722,29 +614,21 @@
 
     function ensureMonth(ym) {
       const isNew = !state.months[ym];
-      if (isNew) {
-        state.months[ym] = { days: {}, invoices: [] };
-      }
+      if (isNew) state.months[ym] = { days: {}, invoices: [] };
       const { saleRate: initSaleRate, purRate: initPurRate } = isNew ? getLastActiveRatesBefore(ym) : { saleRate: DEFAULT_SALE_RATE, purRate: DEFAULT_PUR_RATE };
       const totalDays = daysInMonth(ym);
       for (let d = 1; d <= totalDays; d++) {
-        if (!state.months[ym].days[d]) {
-          state.months[ym].days[d] = createEmptyDay(initSaleRate, initPurRate);
-        }
+        if (!state.months[ym].days[d]) state.months[ym].days[d] = createEmptyDay(initSaleRate, initPurRate);
         if (!Array.isArray(state.months[ym].days[d].meters) || state.months[ym].days[d].meters.length !== 8) {
           state.months[ym].days[d].meters = createEmptyMeters();
         } else {
-          // Migrate older meter objects missing reset fields
           state.months[ym].days[d].meters.forEach(m => {
             if (typeof m.isReset !== 'boolean') m.isReset = false;
             if (m.preResetClose === undefined) m.preResetClose = '';
           });
         }
       }
-      if (!Array.isArray(state.months[ym].invoices)) {
-        state.months[ym].invoices = [];
-      }
-      // If newly created and previous month exists, carry forward Day 1 locked openings
+      if (!Array.isArray(state.months[ym].invoices)) state.months[ym].invoices = [];
       if (isNew) {
         const prevYm = getAdjacentMonth(ym, -1);
         if (state.months[prevYm]) {
@@ -752,9 +636,7 @@
           const prevDayObj = state.months[prevYm].days[lastPrev];
           if (prevDayObj) {
             prevDayObj.meters.forEach((m, idx) => {
-              if (m.close !== '') {
-                state.months[ym].days[1].meters[idx].open = m.close;
-              }
+              if (m.close !== '') state.months[ym].days[1].meters[idx].open = m.close;
             });
           }
         }
@@ -762,57 +644,38 @@
       return state.months[ym];
     }
 
-    /**
-     * Cascade closing readings forward to subsequent days' locked Opening readings,
-     * including across month boundaries.
-     */
     function cascadeOpeningsFrom(startYm, startDay) {
       const sorted = getSortedMonths();
-      let idx = sorted.indexOf(startYm);
+      const idx = sorted.indexOf(startYm);
       if (idx === -1) return;
-
       for (let mIdx = idx; mIdx < sorted.length; mIdx++) {
         const ym = sorted[mIdx];
         const mData = state.months[ym];
         const totalDays = daysInMonth(ym);
         const fromDay = (mIdx === idx) ? startDay : 1;
-
         for (let d = fromDay; d <= totalDays; d++) {
           const currDay = mData.days[d];
           let nextDay = null;
-          if (d < totalDays) {
-            nextDay = mData.days[d + 1];
-          } else if (mIdx + 1 < sorted.length) {
-            const nextYm = sorted[mIdx + 1];
-            nextDay = state.months[nextYm].days[1];
-          }
+          if (d < totalDays) nextDay = mData.days[d + 1];
+          else if (mIdx + 1 < sorted.length) nextDay = state.months[sorted[mIdx + 1]].days[1];
           if (!nextDay) break;
           currDay.meters.forEach((m, mi) => {
-            if (m.close !== '') {
-              nextDay.meters[mi].open = m.close;
-            }
+            if (m.close !== '') nextDay.meters[mi].open = m.close;
           });
         }
       }
     }
 
-    /**
-     * Propagate a rate change forward-only from (startYm, startDay) onward,
-     * leaving all past dates untouched.
-     */
     function propagateRateForward(startYm, startDay, field, newRate) {
       const sorted = getSortedMonths();
-      let startIdx = sorted.indexOf(startYm);
+      const startIdx = sorted.indexOf(startYm);
       if (startIdx === -1) return;
-
       for (let mIdx = startIdx; mIdx < sorted.length; mIdx++) {
         const ym = sorted[mIdx];
         const mData = state.months[ym];
         const totalDays = daysInMonth(ym);
         const fromDay = (mIdx === startIdx) ? startDay : 1;
-        for (let d = fromDay; d <= totalDays; d++) {
-          mData.days[d][field] = newRate;
-        }
+        for (let d = fromDay; d <= totalDays; d++) mData.days[d][field] = newRate;
       }
     }
 
@@ -825,13 +688,10 @@
     function calcMeterSale(m) {
       const hasOpen = m.open !== '' && m.open !== null && m.open !== undefined;
       const hasClose = m.close !== '' && m.close !== null && m.close !== undefined;
-      const o = toNum(m.open);
-      const c = toNum(m.close);
-      const j = toNum(m.jump);
+      const o = toNum(m.open), c = toNum(m.close), j = toNum(m.jump);
       const isReset = !!m.isReset;
       const pre = toNum(m.preResetClose);
       const hasPre = m.preResetClose !== '' && m.preResetClose !== null && m.preResetClose !== undefined;
-
       if (isReset) {
         const seg1 = (hasOpen && hasPre) ? Math.max(0, pre - o) : 0;
         const seg2 = hasClose ? Math.max(0, c) : 0;
@@ -839,13 +699,12 @@
         const net = Math.max(0, rawNet);
         const warn = (!hasPre || !m.note || m.note.trim() === '' || rawNet < 0);
         return { net, seg1, seg2, hasBoth: hasOpen || hasClose || hasPre, warn, isReset: true, j };
-      } else {
-        const hasBoth = hasOpen && hasClose;
-        const rawNet = hasBoth ? (c - o) - Math.max(0, j) : 0;
-        const net = hasBoth ? Math.max(0, rawNet) : 0;
-        const warn = hasBoth && (c < o || rawNet < 0);
-        return { net, seg1: 0, seg2: 0, hasBoth, warn, isReset: false, j };
       }
+      const hasBoth = hasOpen && hasClose;
+      const rawNet = hasBoth ? (c - o) - Math.max(0, j) : 0;
+      const net = hasBoth ? Math.max(0, rawNet) : 0;
+      const warn = hasBoth && (c < o || rawNet < 0);
+      return { net, seg1: 0, seg2: 0, hasBoth, warn, isReset: false, j };
     }
 
     function hasNegativeMeterWarning(dayObj) {
@@ -854,12 +713,7 @@
     }
 
     function calcDayMetrics(dayObj) {
-      let saleQty = 0;
-      let totalJump = 0;
-      let resetCount = 0;
-      let hasWarn = false;
-      let meterEntriesCount = 0;
-
+      let saleQty = 0, totalJump = 0, resetCount = 0, hasWarn = false, meterEntriesCount = 0;
       dayObj.meters.forEach(m => {
         const r = calcMeterSale(m);
         if (m.open !== '' || m.close !== '' || m.preResetClose !== '') meterEntriesCount++;
@@ -868,77 +722,46 @@
         if (r.warn) hasWarn = true;
         if (r.hasBoth) saleQty += r.net;
       });
-
       const saleRate = toNum(dayObj.saleRate);
       const saleAmt = saleQty * saleRate;
       const purQty = toNum(dayObj.purQty);
       const purAmt = toNum(dayObj.purAmt);
       let purRate = toNum(dayObj.purRate);
-      if (purQty > 0 && purAmt > 0) {
-        purRate = purAmt / purQty;
-      }
-
+      if (purQty > 0 && purAmt > 0) purRate = purAmt / purQty;
       return { saleQty, saleRate, saleAmt, purQty, purRate, purAmt, totalJump, resetCount, hasWarn, meterEntriesCount };
     }
 
     function calcMonthSummary(ym) {
       const mData = state.months[ym];
-      if (!mData) {
-        return { saleQty: 0, purQty: 0, qtyDiff: 0, saleAmt: 0, purAmt: 0, margin: 0, roundDiff: 0, totalJump: 0, resetCount: 0 };
-      }
+      if (!mData) return { saleQty: 0, purQty: 0, qtyDiff: 0, saleAmt: 0, purAmt: 0, margin: 0, roundDiff: 0, totalJump: 0, resetCount: 0 };
       const totalDays = daysInMonth(ym);
-      let saleQty = 0, purQty = 0, saleAmt = 0, purAmt = 0, totalJump = 0, resetCount = 0;
-      let margin = 0;
-
+      let saleQty = 0, purQty = 0, saleAmt = 0, purAmt = 0, totalJump = 0, resetCount = 0, margin = 0;
       for (let d = 1; d <= totalDays; d++) {
         const dayObj = mData.days[d];
         if (!dayObj) continue;
         const cm = calcDayMetrics(dayObj);
-        saleQty += cm.saleQty;
-        purQty += cm.purQty;
-        saleAmt += cm.saleAmt;
-        purAmt += cm.purAmt;
-        totalJump += cm.totalJump;
-        resetCount += cm.resetCount;
-        // Total CNG Sale Margin = Sum of Sale Qty * (Sale Rate - Purchase Rate)
+        saleQty += cm.saleQty; purQty += cm.purQty; saleAmt += cm.saleAmt; purAmt += cm.purAmt;
+        totalJump += cm.totalJump; resetCount += cm.resetCount;
         margin += cm.saleQty * (cm.saleRate - cm.purRate);
       }
-
       const qtyDiff = saleQty - purQty;
       const roundDiff = (saleAmt - purAmt) - margin;
-
       return { saleQty, purQty, qtyDiff, saleAmt, purAmt, margin, roundDiff, totalJump, resetCount };
     }
 
-    /* -------------------- Cloud Persistence -------------------- */
-    function getMonthsCollectionRef() {
-      return collection(db, 'artifacts', appId, 'public', 'data', 'cng_months');
-    }
-
-    function getMonthDocRef(ym) {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'cng_months', ym);
-    }
-
+    function getMonthsCollectionRef() { return collection(db, 'artifacts', appId, 'public', 'data', 'cng_months'); }
+    function getMonthDocRef(ym) { return doc(db, 'artifacts', appId, 'public', 'data', 'cng_months', ym); }
     function serializeMonthPayload(mData) {
-      return JSON.stringify({
-        days: mData.days || {},
-        invoices: Array.isArray(mData.invoices) ? mData.invoices : []
-      });
+      return JSON.stringify({ days: mData.days || {}, invoices: Array.isArray(mData.invoices) ? mData.invoices : [] });
     }
 
     async function saveState() {
       if (!db) return;
       const actorUid = currentUser?.uid || 'guest-device';
-      const monthsToWrite = [];
-      Object.keys(state.months).forEach(ym => {
-        const serialized = serializeMonthPayload(state.months[ym]);
-        if (lastSyncedMonthJson[ym] !== serialized) {
-          monthsToWrite.push({ ym, serialized });
-        }
-      });
-
+      const monthsToWrite = Object.keys(state.months)
+        .map(ym => ({ ym, serialized: serializeMonthPayload(state.months[ym]) }))
+        .filter(({ ym, serialized }) => lastSyncedMonthJson[ym] !== serialized);
       if (monthsToWrite.length === 0) return;
-
       setSyncStatus('saving', 'Saving...');
       try {
         await Promise.all(monthsToWrite.map(async ({ ym, serialized }) => {
@@ -952,7 +775,7 @@
       } catch (err) {
         console.error('Cloud save error:', err);
         setSyncStatus('error', 'Sync Error');
-        showToast('Could not save changes to cloud. Please check connection.', 'error');
+        showToast('Could not save changes to cloud.', 'error');
       }
     }
 
@@ -966,7 +789,6 @@
       } catch (err) {
         console.error('Cloud delete error:', err);
         setSyncStatus('error', 'Sync Error');
-        showToast('Failed to delete month from cloud.', 'error');
       }
     }
 
@@ -976,7 +798,7 @@
         lastCloudError = 'No Firebase config provided';
         setSyncStatus('error', 'Session Only');
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'Waiting for host cloud config';
+        if (uidEl) uidEl.textContent = 'Click "Cloud Config" to connect';
         ensureMonth(state.currentMonth);
         renderAll();
         return;
@@ -987,116 +809,76 @@
         setSyncStatus('connecting', 'Connecting...');
         const existingApps = typeof getApps === 'function' ? getApps() : [];
         const appName = `cng_dsr_${firebaseConfig.projectId || 'default'}`;
-        const app = existingApps.some(a => a.name === appName)
-          ? getApp(appName)
-          : initializeApp(firebaseConfig, appName);
+        const app = existingApps.some(a => a.name === appName) ? getApp(appName) : initializeApp(firebaseConfig, appName);
         auth = getAuth(app);
         db = getFirestore(app);
 
         const initialToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
         let authSucceeded = false;
         try {
-          const cred = initialToken
-            ? await signInWithCustomToken(auth, initialToken)
-            : await signInAnonymously(auth);
+          const cred = initialToken ? await signInWithCustomToken(auth, initialToken) : await signInAnonymously(auth);
           currentUser = cred.user;
           authSucceeded = true;
         } catch (authErr) {
-          const authCode = authErr?.code || 'auth-error';
-          lastCloudError = `Auth (${authCode}): ${authErr?.message || authErr}`;
-          console.warn('Cloud auth fallback to Firestore:', authErr);
+          lastCloudError = `Auth (${authErr?.code || 'auth-error'}): ${authErr?.message || authErr}`;
           currentUser = null;
         }
 
         const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) {
-          uidEl.textContent = currentUser ? currentUser.uid : 'Direct Firestore (No Auth)';
-        }
+        if (uidEl) uidEl.textContent = currentUser ? currentUser.uid : 'Direct Firestore (No Auth)';
 
         if (unsubscribeMonths) unsubscribeMonths();
-        unsubscribeMonths = onSnapshot(
-          getMonthsCollectionRef(),
-          (snapshot) => {
-            const isFirst = !hasLoadedInitialSnapshot;
-            hasLoadedInitialSnapshot = true;
-
-            if (!isFirst && snapshot.metadata.hasPendingWrites) {
-              setSyncStatus('synced', 'Cloud Synced');
-              return;
-            }
-
-            if (snapshot.empty) {
-              state.months = {};
-              ensureMonth(state.currentMonth);
-              renderAll();
-              saveState();
-              setSyncStatus('synced', 'Cloud Synced');
-              return;
-            }
-
-            const cloudMonths = {};
-            Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
-
-            snapshot.forEach(docSnap => {
-              const ym = docSnap.id;
-              const data = docSnap.data() || {};
-              cloudMonths[ym] = {
-                days: data.days || {},
-                invoices: Array.isArray(data.invoices) ? data.invoices : []
-              };
-            });
-
-            state.months = cloudMonths;
-            const sorted = Object.keys(state.months).sort();
-            if (isFirst && sorted.length > 0 && !state.months[state.currentMonth]) {
-              state.currentMonth = sorted[sorted.length - 1];
-            }
-            sorted.forEach(ym => {
-              ensureMonth(ym);
-              lastSyncedMonthJson[ym] = serializeMonthPayload(state.months[ym]);
-            });
-            ensureMonth(state.currentMonth);
-
-            lastCloudError = '';
-            renderAll();
-            setSyncStatus('synced', authSucceeded ? 'Cloud Synced' : 'Cloud Synced (Open)');
-          },
-          (error) => {
-            const code = error?.code || 'firestore-error';
-            lastCloudError = `${lastCloudError ? lastCloudError + ' | ' : ''}Firestore (${code}): ${error?.message || error}`;
-            console.error('Cloud listener error:', error);
-            setSyncStatus('error', `Auth Off / ${code.replace('firestore/', '')}`);
-            showToast('Enable Anonymous Auth in Firebase Console (aff-dsr → Authentication → Sign-in method) or allow Firestore access.', 'error');
+        unsubscribeMonths = onSnapshot(getMonthsCollectionRef(), (snapshot) => {
+          const isFirst = !hasLoadedInitialSnapshot;
+          hasLoadedInitialSnapshot = true;
+          if (!isFirst && snapshot.metadata.hasPendingWrites) {
+            setSyncStatus('synced', 'Cloud Synced');
+            return;
           }
-        );
+          if (snapshot.empty) {
+            state.months = {};
+            ensureMonth(state.currentMonth);
+            renderAll();
+            saveState();
+            setSyncStatus('synced', 'Cloud Synced');
+            return;
+          }
+          const cloudMonths = {};
+          Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data() || {};
+            cloudMonths[docSnap.id] = { days: data.days || {}, invoices: Array.isArray(data.invoices) ? data.invoices : [] };
+          });
+          state.months = cloudMonths;
+          const sorted = Object.keys(state.months).sort();
+          if (isFirst && sorted.length > 0 && !state.months[state.currentMonth]) state.currentMonth = sorted[sorted.length - 1];
+          sorted.forEach(ym => { ensureMonth(ym); lastSyncedMonthJson[ym] = serializeMonthPayload(state.months[ym]); });
+          ensureMonth(state.currentMonth);
+          lastCloudError = '';
+          renderAll();
+          setSyncStatus('synced', authSucceeded ? 'Cloud Synced' : 'Cloud Synced (Open)');
+        }, (error) => {
+          const code = error?.code || 'firestore-error';
+          lastCloudError = `Firestore (${code}): ${error?.message || error}`;
+          setSyncStatus('error', `Auth Off / ${code.replace('firestore/', '')}`);
+        });
       } catch (err) {
         const code = err?.code || 'init-error';
         lastCloudError = `Init (${code}): ${err?.message || err}`;
-        console.error('Cloud initialization error:', err);
         setSyncStatus('error', `Offline (${code})`);
-        showToast(`Cloud connection failed: ${lastCloudError}`, 'error');
         ensureMonth(state.currentMonth);
         renderAll();
       }
     }
 
-    /* -------------------- Notifications -------------------- */
     function showToast(msg, type = 'success') {
       const container = document.getElementById('toastContainer');
       const el = document.createElement('div');
-      const colors = type === 'error'
-        ? 'bg-red-600 text-white'
-        : type === 'warning'
-        ? 'bg-amber-500 text-white'
-        : 'bg-slate-900 text-white border border-emerald-500/40';
+      const colors = type === 'error' ? 'bg-red-600 text-white' : type === 'warning' ? 'bg-amber-500 text-white' : 'bg-slate-900 text-white border border-emerald-500/40';
       el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300`;
       el.innerHTML = `<span>${msg}</span>`;
       container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(8px)';
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(() => el.remove(), 300); }, 3200);
     }
 
     function showInfoModal(title, htmlBody) {
@@ -1105,7 +887,6 @@
       document.getElementById('infoModalBackdrop').classList.remove('hidden');
     }
 
-    /* -------------------- Core Rendering -------------------- */
     function renderAll() {
       const ym = state.currentMonth;
       ensureMonth(ym);
@@ -1114,16 +895,10 @@
       document.getElementById('printMonthLabel').textContent = formatMonthLabel(ym);
       document.getElementById('printDateLabel').textContent = new Date().toLocaleDateString('en-IN');
       document.getElementById('invoiceLogMonthLabel').textContent = formatMonthLabel(ym);
-
       const prevYm = getAdjacentMonth(ym, -1);
       const carryBtn = document.getElementById('carryForwardPrevMonthBtn');
       if (carryBtn) carryBtn.classList.toggle('hidden', !state.months[prevYm]);
-
-      renderKPIs(ym);
-      renderDailyTable(ym);
-      renderMetersModule(ym);
-      renderHistoryTable();
-      renderInvoiceLog(ym);
+      renderKPIs(ym); renderDailyTable(ym); renderMetersModule(ym); renderHistoryTable(); renderInvoiceLog(ym);
     }
 
     function renderKPIs(ym) {
@@ -1138,7 +913,6 @@
       document.getElementById('kpiMargin').textContent = fmtAmtAlways(s.margin);
       document.getElementById('kpiRoundDiff').textContent = fmtAmtAlways(s.roundDiff);
 
-      // Exact Excel-style CNG Monthly Statement
       document.getElementById('stmtSaleQty').textContent = fmtQtyAlways(s.saleQty);
       document.getElementById('stmtPurQty').textContent = fmtQtyAlways(s.purQty);
       const stmtQtyDiffEl = document.getElementById('stmtQtyDiff');
@@ -1155,64 +929,35 @@
       const tbody = document.getElementById('dailyTableBody');
       const tfoot = document.getElementById('dailyTableFoot');
       tbody.innerHTML = '';
-
       const totalDays = daysInMonth(ym);
       const s = calcMonthSummary(ym);
 
       for (let d = 1; d <= totalDays; d++) {
         const dayObj = mData.days[d];
         const cm = calcDayMetrics(dayObj);
-
         const jumpBadges = [];
         if (cm.resetCount > 0) jumpBadges.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">RESET</span>`);
         if (cm.totalJump !== 0) jumpBadges.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">${cm.totalJump.toFixed(3)}</span>`);
         const jumpHtml = jumpBadges.length === 0 ? '<span class="text-slate-300">-</span>' : `<div class="inline-flex items-center gap-1 justify-center flex-wrap">${jumpBadges.join('')}</div>`;
-
         const hasMeterReadings = cm.meterEntriesCount > 0 || dayObj.meters.some(m => m.close !== '');
-        const saleQtyDisplay = hasMeterReadings ? fmtQty(cm.saleQty) : '-';
-        const saleAmtDisplay = hasMeterReadings ? fmtAmt(cm.saleAmt) : '-';
-
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50/90 transition-colors';
         tr.innerHTML = `
           <td class="py-1.5 px-3 font-medium text-slate-800 whitespace-nowrap">${formatDayDisplay(ym, d)}</td>
           <td class="py-1.5 px-3 text-center whitespace-nowrap no-print">
-            <button onclick="openDayInMetersTab(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${cm.hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">
-              8 Meters
-            </button>
+            <button onclick="openDayInMetersTab(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${cm.hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">8 Meters</button>
           </td>
-          <td class="py-1.5 px-3 text-right font-semibold whitespace-nowrap ${hasMeterReadings ? 'text-slate-900' : 'text-slate-300'}">${saleQtyDisplay}</td>
-          <td class="py-1 px-2 text-right">
-            <input type="text" inputmode="decimal" value="${dayObj.saleRate}" placeholder="-"
-              data-dsr-row="${d}" data-dsr-col="0"
-              onchange="updateDayField(${d}, 'saleRate', this.value)"
-              class="dsr-input cell-input text-right w-20 text-slate-700" />
-          </td>
-          <td class="py-1.5 px-3 text-right font-semibold whitespace-nowrap ${hasMeterReadings ? 'text-slate-900' : 'text-slate-300'}">${saleAmtDisplay}</td>
-          <td class="py-1 px-2 text-right">
-            <input type="text" inputmode="decimal" value="${dayObj.purQty}" placeholder="-"
-              data-dsr-row="${d}" data-dsr-col="1"
-              onchange="updateDayField(${d}, 'purQty', this.value)"
-              class="dsr-input cell-input text-right w-24 text-slate-700" />
-          </td>
-          <td class="py-1 px-2 text-right">
-            <input type="text" inputmode="decimal" value="${dayObj.purRate}" placeholder="-"
-              data-dsr-row="${d}" data-dsr-col="2"
-              onchange="updateDayField(${d}, 'purRate', this.value)"
-              class="dsr-input cell-input text-right w-20 text-slate-700" />
-          </td>
-          <td class="py-1 px-2 text-right">
-            <input type="text" inputmode="decimal" value="${dayObj.purAmt}" placeholder="-"
-              data-dsr-row="${d}" data-dsr-col="3"
-              onchange="updateDayField(${d}, 'purAmt', this.value)"
-              class="dsr-input cell-input text-right w-28 text-slate-900 font-medium" />
-          </td>
+          <td class="py-1.5 px-3 text-right font-semibold whitespace-nowrap ${hasMeterReadings ? 'text-slate-900' : 'text-slate-300'}">${hasMeterReadings ? fmtQty(cm.saleQty) : '-'}</td>
+          <td class="py-1 px-2 text-right"><input type="text" inputmode="decimal" value="${dayObj.saleRate}" placeholder="-" data-dsr-row="${d}" data-dsr-col="0" onchange="updateDayField(${d}, 'saleRate', this.value)" class="dsr-input cell-input text-right w-20 text-slate-700" /></td>
+          <td class="py-1.5 px-3 text-right font-semibold whitespace-nowrap ${hasMeterReadings ? 'text-slate-900' : 'text-slate-300'}">${hasMeterReadings ? fmtAmt(cm.saleAmt) : '-'}</td>
+          <td class="py-1 px-2 text-right"><input type="text" inputmode="decimal" value="${dayObj.purQty}" placeholder="-" data-dsr-row="${d}" data-dsr-col="1" onchange="updateDayField(${d}, 'purQty', this.value)" class="dsr-input cell-input text-right w-24 text-slate-700" /></td>
+          <td class="py-1 px-2 text-right"><input type="text" inputmode="decimal" value="${dayObj.purRate}" placeholder="-" data-dsr-row="${d}" data-dsr-col="2" onchange="updateDayField(${d}, 'purRate', this.value)" class="dsr-input cell-input text-right w-20 text-slate-700" /></td>
+          <td class="py-1 px-2 text-right"><input type="text" inputmode="decimal" value="${dayObj.purAmt}" placeholder="-" data-dsr-row="${d}" data-dsr-col="3" onchange="updateDayField(${d}, 'purAmt', this.value)" class="dsr-input cell-input text-right w-28 text-slate-900 font-medium" /></td>
           <td class="py-1.5 px-3 text-center whitespace-nowrap">${jumpHtml}</td>
         `;
         tbody.appendChild(tr);
       }
 
-      // Bind Enter-key progression across Daily DSR editable inputs
       const dsrInputs = Array.from(tbody.querySelectorAll('.dsr-input'));
       dsrInputs.forEach((inp, idx) => {
         inp.addEventListener('keydown', (e) => {
@@ -1225,10 +970,7 @@
             if (nextRow !== null && nextCol !== null) {
               requestAnimationFrame(() => {
                 const target = document.querySelector(`#dailyTableBody .dsr-input[data-dsr-row="${nextRow}"][data-dsr-col="${nextCol}"]`);
-                if (target) {
-                  target.focus();
-                  target.select?.();
-                }
+                if (target) { target.focus(); target.select?.(); }
               });
             }
           }
@@ -1247,10 +989,7 @@
           <td class="py-2.5 px-3 text-right text-slate-900">${fmtQtyAlways(s.purQty)}</td>
           <td class="py-2.5 px-3 text-right text-slate-600">${avgPurRate > 0 ? avgPurRate.toFixed(2) : '-'}</td>
           <td class="py-2.5 px-3 text-right text-slate-900">${fmtAmtAlways(s.purAmt)}</td>
-          <td class="py-2.5 px-3 text-center text-xs">
-            ${s.resetCount > 0 ? `<span class="text-rose-700 mr-1">${s.resetCount}R</span>` : ''}
-            ${s.totalJump !== 0 ? `<span class="text-amber-800">${s.totalJump.toFixed(3)}</span>` : (s.resetCount === 0 ? '-' : '')}
-          </td>
+          <td class="py-2.5 px-3 text-center text-xs">${s.resetCount > 0 ? `<span class="text-rose-700 mr-1">${s.resetCount}R</span>` : ''}${s.totalJump !== 0 ? `<span class="text-amber-800">${s.totalJump.toFixed(3)}</span>` : (s.resetCount === 0 ? '-' : '')}</td>
         </tr>
       `;
     }
@@ -1259,31 +998,18 @@
       const cleaned = String(value).replace(/[^0-9.\-]/g, '').trim();
       const mData = ensureMonth(state.currentMonth);
       mData.days[day][field] = cleaned;
-
       if (field === 'saleRate' || field === 'purRate') {
         propagateRateForward(state.currentMonth, day, field, cleaned);
         showToast(`${field === 'saleRate' ? 'Sale Rate' : 'Purchase Rate'} updated from ${formatDayDisplay(state.currentMonth, day)} onward.`);
       }
-
-      // Auto-calculate purAmt when purQty & purRate exist, or purRate when purQty & purAmt exist
       if (field === 'purQty' || field === 'purAmt') {
-        const q = toNum(mData.days[day].purQty);
-        const a = toNum(mData.days[day].purAmt);
-        const r = toNum(mData.days[day].purRate);
-        if (field === 'purQty' && q > 0 && r > 0 && mData.days[day].purAmt === '') {
-          mData.days[day].purAmt = (q * r).toFixed(2);
-        } else if (q > 0 && a > 0) {
-          mData.days[day].purRate = (a / q).toFixed(2);
-        }
+        const q = toNum(mData.days[day].purQty), a = toNum(mData.days[day].purAmt), r = toNum(mData.days[day].purRate);
+        if (field === 'purQty' && q > 0 && r > 0 && mData.days[day].purAmt === '') mData.days[day].purAmt = (q * r).toFixed(2);
+        else if (q > 0 && a > 0) mData.days[day].purRate = (a / q).toFixed(2);
       }
-      saveState();
-      renderKPIs(state.currentMonth);
-      renderDailyTable(state.currentMonth);
-      renderMetersModule(state.currentMonth);
-      renderHistoryTable();
+      saveState(); renderKPIs(state.currentMonth); renderDailyTable(state.currentMonth); renderMetersModule(state.currentMonth); renderHistoryTable();
     }
 
-    /* -------------------- Dedicated 8-Meter Module Tab -------------------- */
     function openDayInMetersTab(day) {
       setActiveTab('meters');
       renderMetersModule(state.currentMonth);
@@ -1295,316 +1021,136 @@
       }
     }
 
-    function setMeterFilter(val) {
-      state.selectedMeterFilter = val;
-      renderMetersModule(state.currentMonth);
-    }
+    function setMeterFilter(val) { state.selectedMeterFilter = val; renderMetersModule(state.currentMonth); }
 
     function renderMetersModule(ym) {
       const mData = ensureMonth(ym);
       const titleEl = document.getElementById('metersTabMonthTitle');
       if (titleEl) titleEl.textContent = formatMonthLabel(ym);
-
-      // Filter pills
       const bar = document.getElementById('meterFilterBar');
       if (!bar) return;
       const dsrActive = state.selectedMeterFilter === 'dsr';
-      const allActive = !dsrActive;
       bar.innerHTML = [
         `<button onclick="setMeterFilter('dsr')" class="px-3 py-1 rounded-lg text-xs font-semibold border transition ${dsrActive ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'}">DSR View</button>`,
-        `<button onclick="setMeterFilter('all')" class="px-3 py-1 rounded-lg text-xs font-semibold border transition ${allActive ? 'bg-slate-900 text-emerald-300 border-slate-900' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'}">Entry View (All 8)</button>`
+        `<button onclick="setMeterFilter('all')" class="px-3 py-1 rounded-lg text-xs font-semibold border transition ${!dsrActive ? 'bg-slate-900 text-emerald-300 border-slate-900' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'}">Entry View (All 8)</button>`
       ].join('');
 
       const thead = document.getElementById('metersModuleHead');
       const tbody = document.getElementById('metersModuleBody');
       const tfoot = document.getElementById('metersModuleFoot');
       tbody.innerHTML = '';
-
       const totalDays = daysInMonth(ym);
 
-      // ---- DSR-STYLE COMPACT VIEW (1 row per day: Date | M1..M8 Sale | Total | Jump/Reset | Edit) ----
       if (state.selectedMeterFilter === 'dsr') {
-        thead.innerHTML = `
-          <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
-            <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Date</th>
-            ${[1,2,3,4,5,6,7,8].map(n => `<th class="py-2.5 px-2 font-semibold text-right whitespace-nowrap">M${n}</th>`).join('')}
-            <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap text-slate-900">Total Sale</th>
-            <th class="py-2.5 px-2 font-semibold text-center whitespace-nowrap">Jump / Reset</th>
-            <th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap no-print">Action</th>
-          </tr>
-        `;
-
+        thead.innerHTML = `<tr class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200"><th class="py-2.5 px-3 font-semibold whitespace-nowrap">Date</th>${[1,2,3,4,5,6,7,8].map(n => `<th class="py-2.5 px-2 font-semibold text-right whitespace-nowrap">M${n}</th>`).join('')}<th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap text-slate-900">Total Sale</th><th class="py-2.5 px-2 font-semibold text-center whitespace-nowrap">Jump / Reset</th><th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap no-print">Action</th></tr>`;
         const colTotals = [0,0,0,0,0,0,0,0];
         let grandTotal = 0, totalJump = 0, totalResets = 0;
-
         for (let d = 1; d <= totalDays; d++) {
           const dayObj = mData.days[d];
           let daySale = 0, dayJump = 0, dayResets = 0, hasWarn = false, hasAnyReading = false;
-
           const cells = dayObj.meters.map((m, idx) => {
             const r = calcMeterSale(m);
             if (m.close !== '' || m.open !== '' || m.preResetClose !== '') hasAnyReading = true;
-            if (r.hasBoth) {
-              colTotals[idx] += r.net;
-              daySale += r.net;
-            }
-            dayJump += r.j;
-            if (r.isReset) dayResets++;
-            if (r.warn) hasWarn = true;
-            const cls = r.warn
-              ? 'text-red-600 font-semibold'
-              : r.isReset
-              ? 'text-rose-700 font-semibold'
-              : r.hasBoth
-              ? 'text-slate-800'
-              : 'text-slate-300';
+            if (r.hasBoth) { colTotals[idx] += r.net; daySale += r.net; }
+            dayJump += r.j; if (r.isReset) dayResets++; if (r.warn) hasWarn = true;
+            const cls = r.warn ? 'text-red-600 font-semibold' : r.isReset ? 'text-rose-700 font-semibold' : r.hasBoth ? 'text-slate-800' : 'text-slate-300';
             return `<td class="py-1.5 px-2 text-right whitespace-nowrap ${cls}">${r.hasBoth ? r.net.toFixed(3) : '-'}</td>`;
           }).join('');
-
-          grandTotal += daySale;
-          totalJump += dayJump;
-          totalResets += dayResets;
-
+          grandTotal += daySale; totalJump += dayJump; totalResets += dayResets;
           const badges = [];
           if (dayResets > 0) badges.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">RESET</span>`);
           if (dayJump !== 0) badges.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">${dayJump.toFixed(3)}</span>`);
-          const badgeHtml = badges.length === 0 ? '<span class="text-slate-300">-</span>' : `<div class="inline-flex items-center gap-1 justify-center flex-wrap">${badges.join('')}</div>`;
-
           const tr = document.createElement('tr');
-          tr.dataset.day = d;
-          tr.className = 'hover:bg-slate-50/90 transition-colors';
-          tr.innerHTML = `
-            <td class="py-1.5 px-3 font-medium text-slate-800 whitespace-nowrap">${formatDayDisplay(ym, d)}</td>
-            ${cells}
-            <td class="py-1.5 px-3 text-right font-bold whitespace-nowrap ${hasAnyReading ? 'text-emerald-700' : 'text-slate-300'}">${hasAnyReading ? fmtQty(daySale) : '-'}</td>
-            <td class="py-1.5 px-2 text-center whitespace-nowrap">${badgeHtml}</td>
-            <td class="py-1.5 px-3 text-center whitespace-nowrap no-print">
-              <button onclick="openMeterDrawer(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">
-                Edit
-              </button>
-            </td>
-          `;
+          tr.dataset.day = d; tr.className = 'hover:bg-slate-50/90 transition-colors';
+          tr.innerHTML = `<td class="py-1.5 px-3 font-medium text-slate-800 whitespace-nowrap">${formatDayDisplay(ym, d)}</td>${cells}<td class="py-1.5 px-3 text-right font-bold whitespace-nowrap ${hasAnyReading ? 'text-emerald-700' : 'text-slate-300'}">${hasAnyReading ? fmtQty(daySale) : '-'}</td><td class="py-1.5 px-2 text-center whitespace-nowrap">${badges.length ? badges.join('') : '<span class="text-slate-300">-</span>'}</td><td class="py-1.5 px-3 text-center whitespace-nowrap no-print"><button onclick="openMeterDrawer(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">Edit</button></td>`;
           tbody.appendChild(tr);
         }
-
-        tfoot.innerHTML = `
-          <tr>
-            <td class="py-2.5 px-3 text-slate-900">TOTAL</td>
-            ${colTotals.map(v => `<td class="py-2.5 px-2 text-right whitespace-nowrap">${fmtQtyAlways(v)}</td>`).join('')}
-            <td class="py-2.5 px-3 text-right text-emerald-700 whitespace-nowrap">${fmtQtyAlways(grandTotal)}</td>
-            <td class="py-2.5 px-2 text-center text-xs whitespace-nowrap">
-              ${totalResets > 0 ? `<span class="text-rose-700 mr-1">${totalResets}R</span>` : ''}
-              ${totalJump !== 0 ? `<span class="text-amber-800">${totalJump.toFixed(3)}</span>` : (totalResets === 0 ? '-' : '')}
-            </td>
-            <td class="py-2.5 px-3 no-print"></td>
-          </tr>
-        `;
+        tfoot.innerHTML = `<tr><td class="py-2.5 px-3 text-slate-900">TOTAL</td>${colTotals.map(v => `<td class="py-2.5 px-2 text-right whitespace-nowrap">${fmtQtyAlways(v)}</td>`).join('')}<td class="py-2.5 px-3 text-right text-emerald-700 whitespace-nowrap">${fmtQtyAlways(grandTotal)}</td><td class="py-2.5 px-2 text-center text-xs whitespace-nowrap">${totalResets > 0 ? `<span class="text-rose-700 mr-1">${totalResets}R</span>` : ''}${totalJump !== 0 ? `<span class="text-amber-800">${totalJump.toFixed(3)}</span>` : (totalResets === 0 ? '-' : '')}</td><td class="py-2.5 px-3 no-print"></td></tr>`;
         return;
       }
 
-      // ---- ENTRY VIEW (1-row-per-day horizontal DSR grid: Date | M1..M8 | Total Sale | Jump/Reset) ----
-      thead.innerHTML = `
-        <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
-          <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Date</th>
-          ${[1,2,3,4,5,6,7,8].map(n => `<th class="py-2.5 px-2 font-semibold text-right whitespace-nowrap">M${n}</th>`).join('')}
-          <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap text-slate-900">Total Sale</th>
-          <th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap">Jump / Reset</th>
-        </tr>
-      `;
-
+      thead.innerHTML = `<tr class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200"><th class="py-2.5 px-3 font-semibold whitespace-nowrap">Date</th>${[1,2,3,4,5,6,7,8].map(n => `<th class="py-2.5 px-2 font-semibold text-right whitespace-nowrap">M${n}</th>`).join('')}<th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap text-slate-900">Total Sale</th><th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap">Jump / Reset</th></tr>`;
       const canEditOpening = isFirstMonthDay1(ym, 1);
       const day1 = mData.days[1];
-
-      // Pinned Opening row at top of the sheet
       const openTr = document.createElement('tr');
       openTr.className = 'bg-slate-50 border-b-2 border-slate-300';
-      openTr.innerHTML = `
-        <td class="py-1.5 px-3 font-bold text-slate-600 whitespace-nowrap text-xs uppercase">Opening</td>
-        ${day1.meters.map((m, idx) => `
-          <td class="py-1 px-1.5 text-right">
-            <input type="text" inputmode="decimal" data-day="1" data-idx="${idx}" data-field="open" value="${m.open}" placeholder="-"
-              ${canEditOpening ? '' : 'readonly tabindex="-1"'}
-              class="mm-open-input cell-input text-right w-24 border-slate-200 text-xs font-semibold ${canEditOpening ? 'bg-white text-slate-800' : 'text-slate-500'}" />
-          </td>
-        `).join('')}
-        <td class="py-1.5 px-3 text-right text-xs text-slate-400">-</td>
-        <td class="py-1.5 px-3 text-center text-[10px] text-slate-400">${canEditOpening ? 'Editable' : 'Locked'}</td>
-      `;
+      openTr.innerHTML = `<td class="py-1.5 px-3 font-bold text-slate-600 whitespace-nowrap text-xs uppercase">Opening</td>${day1.meters.map((m, idx) => `<td class="py-1 px-1.5 text-right"><input type="text" inputmode="decimal" data-day="1" data-idx="${idx}" data-field="open" value="${m.open}" placeholder="-" ${canEditOpening ? '' : 'readonly tabindex="-1"'} class="mm-open-input cell-input text-right w-24 border-slate-200 text-xs font-semibold ${canEditOpening ? 'bg-white text-slate-800' : 'text-slate-500'}" /></td>`).join('')}<td class="py-1.5 px-3 text-right text-xs text-slate-400">-</td><td class="py-1.5 px-3 text-center text-[10px] text-slate-400">${canEditOpening ? 'Editable' : 'Locked'}</td>`;
       tbody.appendChild(openTr);
 
       let grandSale = 0, totalJump = 0, totalResets = 0;
-
       for (let d = 1; d <= totalDays; d++) {
         const dayObj = mData.days[d];
         let daySale = 0, dayJump = 0, dayResets = 0, hasWarn = false, hasAnyReading = false;
-
         const meterCells = dayObj.meters.map((m, idx) => {
           const r = calcMeterSale(m);
           if (m.close !== '' || m.open !== '' || m.preResetClose !== '') hasAnyReading = true;
           if (r.hasBoth) daySale += r.net;
-          dayJump += r.j;
-          if (r.isReset) dayResets++;
-          if (r.warn) hasWarn = true;
-          return `
-            <td class="py-1 px-1.5 text-right">
-              <input type="text" inputmode="decimal" data-day="${d}" data-idx="${idx}" data-field="close" value="${m.close}" placeholder="-"
-                class="mm-input cell-input text-right w-24 border-slate-200 bg-white ${r.warn && !m.isReset ? 'warn' : ''}" />
-            </td>
-          `;
+          dayJump += r.j; if (r.isReset) dayResets++; if (r.warn) hasWarn = true;
+          return `<td class="py-1 px-1.5 text-right"><input type="text" inputmode="decimal" data-day="${d}" data-idx="${idx}" data-field="close" value="${m.close}" placeholder="-" class="mm-input cell-input text-right w-24 border-slate-200 bg-white ${r.warn && !m.isReset ? 'warn' : ''}" /></td>`;
         }).join('');
-
+        grandSale += daySale; totalJump += dayJump; totalResets += dayResets;
         const tr = document.createElement('tr');
-        tr.dataset.day = d;
-        tr.className = 'hover:bg-slate-50/90 transition-colors';
-        tr.innerHTML = `
-          <td class="py-1.5 px-3 font-medium text-slate-800 whitespace-nowrap">${formatDayDisplay(ym, d)}</td>
-          ${meterCells}
-          <td class="py-1.5 px-3 text-right font-bold whitespace-nowrap ${hasAnyReading ? 'text-emerald-700' : 'text-slate-300'}">${hasAnyReading ? fmtQty(daySale) : '-'}</td>
-          <td class="py-1.5 px-3 text-center whitespace-nowrap">
-            <button onclick="openMeterDrawer(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">
-              Jump/Reset
-            </button>
-          </td>
-        `;
+        tr.dataset.day = d; tr.className = 'hover:bg-slate-50/90 transition-colors';
+        tr.innerHTML = `<td class="py-1.5 px-3 font-medium text-slate-800 whitespace-nowrap">${formatDayDisplay(ym, d)}</td>${meterCells}<td class="py-1.5 px-3 text-right font-bold whitespace-nowrap ${hasAnyReading ? 'text-emerald-700' : 'text-slate-300'}">${hasAnyReading ? fmtQty(daySale) : '-'}</td><td class="py-1.5 px-3 text-center whitespace-nowrap"><button onclick="openMeterDrawer(${d})" class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${hasWarn ? 'bg-red-50 text-red-700 border-red-300' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400 hover:text-emerald-700'}">Jump/Reset</button></td>`;
         tbody.appendChild(tr);
       }
 
-      // Bind Opening inputs (only editable on first month Day 1)
       tbody.querySelectorAll('.mm-open-input:not([readonly])').forEach(inp => {
         inp.addEventListener('change', () => {
           const idx = Number(inp.dataset.idx);
-          const val = inp.value.replace(/[^0-9.\-]/g, '').trim();
-          if (val !== inp.value) inp.value = val;
-          mData.days[1].meters[idx].open = val;
-          saveState();
-          renderKPIs(ym);
-          renderDailyTable(ym);
-          renderMetersModule(ym);
-          renderHistoryTable();
+          mData.days[1].meters[idx].open = inp.value.replace(/[^0-9.\-]/g, '').trim();
+          saveState(); renderAll();
         });
       });
 
-      // Bind Closing inputs & Enter-key progression across M1..M8 then down to next day's M1
       const closeInputs = Array.from(tbody.querySelectorAll('.mm-input[data-field="close"]'));
       closeInputs.forEach((inp, flatIdx) => {
         let isHandlingEnter = false;
-
         const commitCloseInput = () => {
-          const d = Number(inp.dataset.day);
-          const idx = Number(inp.dataset.idx);
+          const d = Number(inp.dataset.day), idx = Number(inp.dataset.idx);
           const val = inp.value.replace(/[^0-9.\-]/g, '').trim();
-          if (val !== inp.value) inp.value = val;
           const prevClose = mData.days[d].meters[idx].close;
-          if (prevClose === val) return { ok: true, changed: false };
-
+          if (prevClose === val) return { ok: true };
           mData.days[d].meters[idx].close = val;
-          const meterResult = calcMeterSale(mData.days[d].meters[idx]);
-          if (meterResult.warn && !mData.days[d].meters[idx].isReset) {
-            showToast(`Negative sale blocked on ${formatDayDisplay(ym, d)} M${idx + 1}: Closing cannot be less than Opening without Reset.`, 'error');
+          const r = calcMeterSale(mData.days[d].meters[idx]);
+          if (r.warn && !mData.days[d].meters[idx].isReset) {
+            showToast(`Negative sale blocked on ${formatDayDisplay(ym, d)} M${idx + 1}.`, 'error');
             mData.days[d].meters[idx].close = prevClose;
             renderMetersModule(ym);
-            return { ok: false, changed: false };
+            return { ok: false };
           }
-          cascadeOpeningsFrom(ym, d);
-          saveState();
-          renderKPIs(ym);
-          renderDailyTable(ym);
-          renderMetersModule(ym);
-          renderHistoryTable();
-          return { ok: true, changed: true };
+          cascadeOpeningsFrom(ym, d); saveState(); renderAll();
+          return { ok: true };
         };
-
-        inp.addEventListener('change', () => {
-          if (isHandlingEnter) return;
-          commitCloseInput();
-        });
-
+        inp.addEventListener('change', () => { if (!isHandlingEnter) commitCloseInput(); });
         inp.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.keyCode === 13) {
-            e.preventDefault();
-            e.stopPropagation();
-            isHandlingEnter = true;
-
+            e.preventDefault(); e.stopPropagation(); isHandlingEnter = true;
             const next = closeInputs[flatIdx + 1];
-            const nextDay = next ? next.dataset.day : null;
-            const nextIdx = next ? next.dataset.idx : null;
-
             const res = commitCloseInput();
             isHandlingEnter = false;
-
-            if (res.ok && nextDay !== null && nextIdx !== null) {
+            if (res.ok && next) {
               requestAnimationFrame(() => {
-                const refreshedNext = document.querySelector(`#metersModuleBody .mm-input[data-day="${nextDay}"][data-idx="${nextIdx}"][data-field="close"]`);
-                if (refreshedNext) {
-                  refreshedNext.focus();
-                  refreshedNext.select?.();
-                }
+                const target = document.querySelector(`#metersModuleBody .mm-input[data-day="${next.dataset.day}"][data-idx="${next.dataset.idx}"][data-field="close"]`);
+                if (target) { target.focus(); target.select?.(); }
               });
             }
           }
         });
       });
 
-      tfoot.innerHTML = `
-        <tr>
-          <td class="py-2.5 px-3 text-slate-900">TOTAL</td>
-          <td colspan="8" class="py-2.5 px-2 text-right text-xs text-slate-500 font-medium">Closing readings carry automatically to the next day</td>
-          <td class="py-2.5 px-3 text-right text-emerald-700 whitespace-nowrap">${fmtQtyAlways(grandSale)}</td>
-          <td class="py-2.5 px-3 text-center text-xs whitespace-nowrap">
-            ${totalResets > 0 ? `<span class="text-rose-700 mr-1">${totalResets}R</span>` : ''}
-            ${totalJump !== 0 ? `<span class="text-amber-800">${totalJump.toFixed(3)}</span>` : (totalResets === 0 ? '-' : '')}
-          </td>
-        </tr>
-      `;
-    }
-
-    function fillRateDown(startDay) {
-      const mData = ensureMonth(state.currentMonth);
-      const rate = mData.days[startDay].saleRate;
-      if (!rate) {
-        showToast('Enter a Sale Rate first before filling down.', 'warning');
-        return;
-      }
-      const totalDays = daysInMonth(state.currentMonth);
-      for (let d = startDay + 1; d <= totalDays; d++) {
-        mData.days[d].saleRate = rate;
-      }
-      saveState();
-      renderAll();
-      showToast(`Filled Sale Rate ₹${rate} from Day ${startDay} to ${totalDays}.`);
+      tfoot.innerHTML = `<tr><td class="py-2.5 px-3 text-slate-900">TOTAL</td><td colspan="8" class="py-2.5 px-2 text-right text-xs text-slate-500 font-medium">Closing readings carry automatically to the next day</td><td class="py-2.5 px-3 text-right text-emerald-700 whitespace-nowrap">${fmtQtyAlways(grandSale)}</td><td class="py-2.5 px-3 text-center text-xs whitespace-nowrap">${totalResets > 0 ? `<span class="text-rose-700 mr-1">${totalResets}R</span>` : ''}${totalJump !== 0 ? `<span class="text-amber-800">${totalJump.toFixed(3)}</span>` : (totalResets === 0 ? '-' : '')}</td></tr>`;
     }
 
     function renderHistoryTable() {
       const tbody = document.getElementById('historyTableBody');
       const monthsList = Object.keys(state.months).sort().reverse();
-      tbody.innerHTML = '';
-
-      if (monthsList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">No saved months yet.</td></tr>`;
-        return;
-      }
-
+      tbody.innerHTML = monthsList.length === 0 ? `<tr><td colspan="8" class="py-8 text-center text-slate-400">No saved months yet.</td></tr>` : '';
       monthsList.forEach(ym => {
         const s = calcMonthSummary(ym);
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50 transition-colors';
-        tr.innerHTML = `
-          <td class="py-3 px-4 font-semibold text-slate-900">
-            ${formatMonthLabel(ym)}
-            ${ym === state.currentMonth ? '<span class="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">Active</span>' : ''}
-          </td>
-          <td class="py-3 px-4 text-right">${fmtQtyAlways(s.saleQty)}</td>
-          <td class="py-3 px-4 text-right">${fmtQtyAlways(s.purQty)}</td>
-          <td class="py-3 px-4 text-right font-semibold ${Math.abs(s.qtyDiff) < 0.01 ? 'text-emerald-600' : 'text-amber-600'}">${s.qtyDiff.toFixed(3)}</td>
-          <td class="py-3 px-4 text-right">${fmtAmtAlways(s.saleAmt)}</td>
-          <td class="py-3 px-4 text-right">${fmtAmtAlways(s.purAmt)}</td>
-          <td class="py-3 px-4 text-right font-bold text-emerald-700">${fmtAmtAlways(s.margin)}</td>
-          <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
-            <button onclick="switchMonth('${ym}')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Open</button>
-            <button onclick="exportMonthToExcel('${ym}')" class="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold">.xlsx</button>
-            <button onclick="deleteMonth('${ym}')" class="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold">Delete</button>
-          </td>
-        `;
+        tr.innerHTML = `<td class="py-3 px-4 font-semibold text-slate-900">${formatMonthLabel(ym)}${ym === state.currentMonth ? '<span class="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">Active</span>' : ''}</td><td class="py-3 px-4 text-right">${fmtQtyAlways(s.saleQty)}</td><td class="py-3 px-4 text-right">${fmtQtyAlways(s.purQty)}</td><td class="py-3 px-4 text-right font-semibold ${Math.abs(s.qtyDiff) < 0.01 ? 'text-emerald-600' : 'text-amber-600'}">${s.qtyDiff.toFixed(3)}</td><td class="py-3 px-4 text-right">${fmtAmtAlways(s.saleAmt)}</td><td class="py-3 px-4 text-right">${fmtAmtAlways(s.purAmt)}</td><td class="py-3 px-4 text-right font-bold text-emerald-700">${fmtAmtAlways(s.margin)}</td><td class="py-3 px-4 text-center whitespace-nowrap space-x-1"><button onclick="switchMonth('${ym}')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Open</button><button onclick="exportMonthToExcel('${ym}')" class="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold">.xlsx</button><button onclick="deleteMonth('${ym}')" class="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold">Delete</button></td>`;
         tbody.appendChild(tr);
       });
     }
@@ -1614,204 +1160,88 @@
       const invoices = mData.invoices || [];
       document.getElementById('invoiceCountBadge').textContent = invoices.length;
       const tbody = document.getElementById('invoiceLogTableBody');
-      tbody.innerHTML = '';
-
-      if (invoices.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">No CNG invoices imported for ${formatMonthLabel(ym)}. Click <strong>Import Invoice</strong> above.</td></tr>`;
-        return;
-      }
-
+      tbody.innerHTML = invoices.length === 0 ? `<tr><td colspan="8" class="py-8 text-center text-slate-400">No CNG invoices imported for ${formatMonthLabel(ym)}.</td></tr>` : '';
       invoices.forEach(inv => {
         const rate = inv.qty > 0 ? inv.amt / inv.qty : 0;
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50';
-        tr.innerHTML = `
-          <td class="py-2.5 px-3 font-medium text-slate-800 whitespace-nowrap">${inv.dateStr}</td>
-          <td class="py-2.5 px-3 text-slate-500 text-xs whitespace-nowrap">${inv.time || '-'}</td>
-          <td class="py-2.5 px-3 font-mono text-xs text-slate-700">${inv.invoiceNo || '-'}</td>
-          <td class="py-2.5 px-3 text-xs text-slate-600">${inv.plant || '-'}</td>
-          <td class="py-2.5 px-3 text-xs text-slate-600">${inv.vehicle || '-'}</td>
-          <td class="py-2.5 px-3 text-right font-semibold text-slate-900">${fmtQtyAlways(inv.qty)}</td>
-          <td class="py-2.5 px-3 text-right text-slate-700">${fmtAmtAlways(rate)}</td>
-          <td class="py-2.5 px-3 text-right font-semibold text-slate-900">${fmtAmtAlways(inv.amt)}</td>
-        `;
+        tr.innerHTML = `<td class="py-2.5 px-3 font-medium text-slate-800 whitespace-nowrap">${inv.dateStr}</td><td class="py-2.5 px-3 text-slate-500 text-xs whitespace-nowrap">${inv.time || '-'}</td><td class="py-2.5 px-3 font-mono text-xs text-slate-700">${inv.invoiceNo || '-'}</td><td class="py-2.5 px-3 text-xs text-slate-600">${inv.plant || '-'}</td><td class="py-2.5 px-3 text-xs text-slate-600">${inv.vehicle || '-'}</td><td class="py-2.5 px-3 text-right font-semibold text-slate-900">${fmtQtyAlways(inv.qty)}</td><td class="py-2.5 px-3 text-right text-slate-700">${fmtAmtAlways(rate)}</td><td class="py-2.5 px-3 text-right font-semibold text-slate-900">${fmtAmtAlways(inv.amt)}</td>`;
         tbody.appendChild(tr);
       });
     }
 
-    function switchMonth(ym) {
-      state.currentMonth = ym;
-      ensureMonth(ym);
-      saveState();
-      renderAll();
-      setActiveTab('dsr');
-    }
-
+    function switchMonth(ym) { state.currentMonth = ym; ensureMonth(ym); saveState(); renderAll(); setActiveTab('dsr'); }
     function deleteMonth(ym) {
-      if (Object.keys(state.months).length <= 1) {
-        showToast('Cannot delete the only remaining month.', 'warning');
-        return;
-      }
-      // Simple inline confirmation via modal is avoided to keep UX crisp; reset or remove directly with notice
+      if (Object.keys(state.months).length <= 1) return showToast('Cannot delete the only remaining month.', 'warning');
       delete state.months[ym];
-      if (state.currentMonth === ym) {
-        state.currentMonth = Object.keys(state.months).sort().reverse()[0];
-      }
-      deleteMonthFromCloud(ym);
-      renderAll();
-      showToast(`Deleted month ${formatMonthLabel(ym)}.`);
+      if (state.currentMonth === ym) state.currentMonth = Object.keys(state.months).sort().reverse()[0];
+      deleteMonthFromCloud(ym); renderAll(); showToast(`Deleted month ${formatMonthLabel(ym)}.`);
     }
 
-    /* -------------------- 8-Meter Slide-Over Drawer -------------------- */
     function openMeterDrawer(day) {
-      const ym = state.currentMonth;
-      const mData = ensureMonth(ym);
+      const ym = state.currentMonth, mData = ensureMonth(ym);
       state.activeDrawerDay = day;
       const dayObj = mData.days[day];
-
-      // Auto-sync Opening from previous day's Closing if available
       if (day > 1) {
         const prevDay = mData.days[day - 1];
-        dayObj.meters.forEach((m, idx) => {
-          if (prevDay.meters[idx].close !== '') {
-            m.open = prevDay.meters[idx].close;
-          }
-        });
+        dayObj.meters.forEach((m, idx) => { if (prevDay.meters[idx].close !== '') m.open = prevDay.meters[idx].close; });
       } else if (!isFirstMonthDay1(ym, day)) {
         const prevYm = getAdjacentMonth(ym, -1);
         if (state.months[prevYm]) {
-          const prevLast = daysInMonth(prevYm);
-          const prevDay = state.months[prevYm].days[prevLast];
-          dayObj.meters.forEach((m, idx) => {
-            if (prevDay.meters[idx].close !== '') {
-              m.open = prevDay.meters[idx].close;
-            }
-          });
+          const prevDay = state.months[prevYm].days[daysInMonth(prevYm)];
+          dayObj.meters.forEach((m, idx) => { if (prevDay.meters[idx].close !== '') m.open = prevDay.meters[idx].close; });
         }
       }
-
-      const canEditOpen = isFirstMonthDay1(ym, day);
-      document.getElementById('drawerOpeningRuleHint').textContent = canEditOpen
-        ? 'Initial Day 1 of first month: Opening readings are editable here.'
-        : 'Opening readings are strictly locked to the previous day\'s Closing reading. Edit the previous day to cascade forward.';
-
+      document.getElementById('drawerOpeningRuleHint').textContent = isFirstMonthDay1(ym, day) ? 'Initial Day 1 of first month: Opening readings are editable here.' : 'Opening readings are strictly locked to the previous day\'s Closing reading.';
       document.getElementById('drawerDateBadge').textContent = formatDayDisplay(ym, day);
       renderDrawerRows();
-
-      const backdrop = document.getElementById('meterDrawerBackdrop');
-      const panel = document.getElementById('meterDrawer');
+      const backdrop = document.getElementById('meterDrawerBackdrop'), panel = document.getElementById('meterDrawer');
       backdrop.classList.remove('hidden');
-      requestAnimationFrame(() => {
-        backdrop.classList.remove('opacity-0');
-        panel.classList.remove('translate-x-full');
-      });
+      requestAnimationFrame(() => { backdrop.classList.remove('opacity-0'); panel.classList.remove('translate-x-full'); });
     }
 
     function closeMeterDrawer() {
-      const backdrop = document.getElementById('meterDrawerBackdrop');
-      const panel = document.getElementById('meterDrawer');
-      backdrop.classList.add('opacity-0');
-      panel.classList.add('translate-x-full');
-      setTimeout(() => {
-        backdrop.classList.add('hidden');
-        state.activeDrawerDay = null;
-      }, 250);
+      const backdrop = document.getElementById('meterDrawerBackdrop'), panel = document.getElementById('meterDrawer');
+      backdrop.classList.add('opacity-0'); panel.classList.add('translate-x-full');
+      setTimeout(() => { backdrop.classList.add('hidden'); state.activeDrawerDay = null; }, 250);
     }
 
     function renderDrawerRows() {
       const day = state.activeDrawerDay;
       if (!day) return;
-      const ym = state.currentMonth;
-      const canEditOpen = isFirstMonthDay1(ym, day);
-      const dayObj = state.months[ym].days[day];
+      const ym = state.currentMonth, canEditOpen = isFirstMonthDay1(ym, day), dayObj = state.months[ym].days[day];
       const tbody = document.getElementById('meterDrawerBody');
       tbody.innerHTML = '';
-
       dayObj.meters.forEach((m, idx) => {
         const r = calcMeterSale(m);
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50';
-        tr.innerHTML = `
-          <td class="py-2 px-3 font-bold text-slate-800 whitespace-nowrap">
-            M${m.id}
-            ${m.isReset ? '<span class="ml-1 text-[9px] px-1 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">RESET</span>' : ''}
-          </td>
-          <td class="py-1.5 px-2">
-            <input type="text" inputmode="decimal" data-idx="${idx}" data-field="open" value="${m.open}" placeholder="0.000"
-              ${canEditOpen ? '' : 'readonly tabindex="-1"'}
-              class="drawer-input cell-input text-right border-slate-200 w-24 ${canEditOpen ? 'bg-white' : ''}" />
-          </td>
-          <td class="py-1.5 px-2">
-            <input type="text" inputmode="decimal" data-idx="${idx}" data-field="close" value="${m.close}" placeholder="0.000"
-              class="drawer-input cell-input text-right border-slate-200 bg-white w-24 ${r.warn && !m.isReset ? 'warn' : ''}" />
-          </td>
-          <td class="py-1.5 px-2">
-            <input type="text" inputmode="decimal" data-idx="${idx}" data-field="jump" value="${m.jump}" placeholder="-"
-              class="drawer-input cell-input text-right border-slate-200 bg-white w-16 text-amber-800" />
-          </td>
-          <td class="py-1.5 px-2 text-center">
-            <input type="checkbox" data-idx="${idx}" data-field="isReset" ${m.isReset ? 'checked' : ''}
-              class="drawer-checkbox w-4 h-4 accent-rose-600 cursor-pointer" title="Meter Reset / Rollover" />
-          </td>
-          <td class="py-2 px-3 text-right font-bold net-cell ${r.warn ? 'text-red-600' : r.net > 0 ? 'text-emerald-700' : 'text-slate-400'}">
-            ${r.hasBoth ? r.net.toFixed(3) : '-'}
-          </td>
-          <td class="py-1.5 px-2">
-            <input type="text" data-idx="${idx}" data-field="note" value="${m.note || ''}" placeholder="${m.isReset ? 'Required reset remark' : 'Optional remark'}"
-              class="drawer-input cell-input text-left border-slate-200 bg-white text-xs w-36 ${m.isReset && !m.note.trim() ? 'warn' : ''}" />
-          </td>
-        `;
+        tr.innerHTML = `<td class="py-2 px-3 font-bold text-slate-800 whitespace-nowrap">M${m.id}${m.isReset ? '<span class="ml-1 text-[9px] px-1 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">RESET</span>' : ''}</td><td class="py-1.5 px-2"><input type="text" inputmode="decimal" data-idx="${idx}" data-field="open" value="${m.open}" placeholder="0.000" ${canEditOpen ? '' : 'readonly tabindex="-1"'} class="drawer-input cell-input text-right border-slate-200 w-24 ${canEditOpen ? 'bg-white' : ''}" /></td><td class="py-1.5 px-2"><input type="text" inputmode="decimal" data-idx="${idx}" data-field="close" value="${m.close}" placeholder="0.000" class="drawer-input cell-input text-right border-slate-200 bg-white w-24 ${r.warn && !m.isReset ? 'warn' : ''}" /></td><td class="py-1.5 px-2"><input type="text" inputmode="decimal" data-idx="${idx}" data-field="jump" value="${m.jump}" placeholder="-" class="drawer-input cell-input text-right border-slate-200 bg-white w-16 text-amber-800" /></td><td class="py-1.5 px-2 text-center"><input type="checkbox" data-idx="${idx}" data-field="isReset" ${m.isReset ? 'checked' : ''} class="drawer-checkbox w-4 h-4 accent-rose-600 cursor-pointer" /></td><td class="py-2 px-3 text-right font-bold net-cell ${r.warn ? 'text-red-600' : r.net > 0 ? 'text-emerald-700' : 'text-slate-400'}">${r.hasBoth ? r.net.toFixed(3) : '-'}</td><td class="py-1.5 px-2"><input type="text" data-idx="${idx}" data-field="note" value="${m.note || ''}" placeholder="${m.isReset ? 'Required reset remark' : 'Optional remark'}" class="drawer-input cell-input text-left border-slate-200 bg-white text-xs w-36 ${m.isReset && !m.note.trim() ? 'warn' : ''}" /></td>`;
         tbody.appendChild(tr);
-
-        // Conditional sub-row when Reset is checked
         if (m.isReset) {
           const resetTr = document.createElement('tr');
           resetTr.className = 'bg-rose-50/70';
-          resetTr.innerHTML = `
-            <td colspan="7" class="py-2 px-4">
-              <div class="flex flex-wrap items-center gap-3 text-xs">
-                <span class="font-bold text-rose-800">M${m.id} Reset Breakdown:</span>
-                <label class="inline-flex items-center gap-1.5 text-slate-700">
-                  Pre-Reset Closing:
-                  <input type="text" inputmode="decimal" data-idx="${idx}" data-field="preResetClose" value="${m.preResetClose || ''}" placeholder="e.g. 48250.000"
-                    class="drawer-input cell-input text-right border-rose-300 bg-white w-28 font-semibold text-rose-900" />
-                </label>
-                <span class="text-slate-600">Seg 1 (Before): <strong class="seg1-cell text-slate-900">${r.seg1.toFixed(3)}</strong></span>
-                <span class="text-slate-600">Seg 2 (After): <strong class="seg2-cell text-slate-900">${r.seg2.toFixed(3)}</strong></span>
-                <span class="text-rose-700 font-semibold">Total = Seg 1 + Seg 2 − Jump</span>
-              </div>
-            </td>
-          `;
+          resetTr.innerHTML = `<td colspan="7" class="py-2 px-4"><div class="flex flex-wrap items-center gap-3 text-xs"><span class="font-bold text-rose-800">M${m.id} Reset Breakdown:</span><label class="inline-flex items-center gap-1.5 text-slate-700">Pre-Reset Closing:<input type="text" inputmode="decimal" data-idx="${idx}" data-field="preResetClose" value="${m.preResetClose || ''}" class="drawer-input cell-input text-right border-rose-300 bg-white w-28 font-semibold text-rose-900" /></label><span class="text-slate-600">Seg 1: <strong class="text-slate-900">${r.seg1.toFixed(3)}</strong></span><span class="text-slate-600">Seg 2: <strong class="text-slate-900">${r.seg2.toFixed(3)}</strong></span></div></td>`;
           tbody.appendChild(resetTr);
         }
       });
-
-      // Attach listeners & Enter key progression
       const inputs = Array.from(tbody.querySelectorAll('.drawer-input:not([readonly])'));
       inputs.forEach((inp, i) => {
         inp.addEventListener('input', () => {
-          const idx = Number(inp.dataset.idx);
-          const field = inp.dataset.field;
+          const idx = Number(inp.dataset.idx), field = inp.dataset.field;
           const val = field === 'note' ? inp.value : inp.value.replace(/[^0-9.\-]/g, '');
-          if (field !== 'note' && val !== inp.value) inp.value = val;
           dayObj.meters[idx][field] = val;
           updateDrawerTotals();
         });
         inp.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.keyCode === 13) {
-            e.preventDefault();
-            e.stopPropagation();
+            e.preventDefault(); e.stopPropagation();
             const next = inputs[i + 1];
-            if (next) {
-              next.focus();
-              next.select?.();
-            } else {
-              document.getElementById('drawerSaveNextBtn').focus();
-            }
+            if (next) { next.focus(); next.select?.(); }
+            else document.getElementById('drawerSaveNextBtn').focus();
           }
         });
       });
-
       tbody.querySelectorAll('.drawer-checkbox').forEach(cb => {
         cb.addEventListener('change', () => {
           const idx = Number(cb.dataset.idx);
@@ -1820,7 +1250,6 @@
           renderDrawerRows();
         });
       });
-
       updateDrawerTotals();
     }
 
@@ -1829,26 +1258,15 @@
       if (!day) return;
       const dayObj = state.months[state.currentMonth].days[day];
       let totalSale = 0, totalJump = 0, resetCount = 0, hasWarn = false;
-
       dayObj.meters.forEach((m, idx) => {
         const r = calcMeterSale(m);
         if (r.warn) hasWarn = true;
         if (r.hasBoth) totalSale += r.net;
-        totalJump += r.j;
-        if (r.isReset) resetCount++;
-
+        totalJump += r.j; if (r.isReset) resetCount++;
         const tbody = document.getElementById('meterDrawerBody');
         const netCell = tbody.querySelectorAll('.net-cell')[idx];
-        const closeInp = tbody.querySelector(`.drawer-input[data-idx="${idx}"][data-field="close"]`);
-        const noteInp = tbody.querySelector(`.drawer-input[data-idx="${idx}"][data-field="note"]`);
-        if (netCell) {
-          netCell.textContent = r.hasBoth ? r.net.toFixed(3) : '-';
-          netCell.className = `py-2 px-3 text-right font-bold net-cell ${r.warn ? 'text-red-600' : r.net > 0 ? 'text-emerald-700' : 'text-slate-400'}`;
-        }
-        if (closeInp) closeInp.classList.toggle('warn', r.warn && !m.isReset);
-        if (noteInp) noteInp.classList.toggle('warn', m.isReset && (!m.note || !m.note.trim()));
+        if (netCell) { netCell.textContent = r.hasBoth ? r.net.toFixed(3) : '-'; netCell.className = `py-2 px-3 text-right font-bold net-cell ${r.warn ? 'text-red-600' : r.net > 0 ? 'text-emerald-700' : 'text-slate-400'}`; }
       });
-
       document.getElementById('drawerTotalSale').textContent = totalSale.toFixed(3);
       document.getElementById('drawerTotalJump').textContent = totalJump === 0 ? '-' : totalJump.toFixed(3);
       document.getElementById('drawerTotalReset').textContent = resetCount === 0 ? '-' : `${resetCount} Reset`;
@@ -1856,384 +1274,114 @@
     }
 
     function pullPrevMonthClosings() {
-      const ym = state.currentMonth;
-      const prevYm = getAdjacentMonth(ym, -1);
-      if (!state.months[prevYm]) {
-        showToast('No previous month data found.', 'warning');
-        return;
-      }
-      const lastDayPrev = daysInMonth(prevYm);
-      const prevDayObj = state.months[prevYm].days[lastDayPrev];
+      const ym = state.currentMonth, prevYm = getAdjacentMonth(ym, -1);
+      if (!state.months[prevYm]) return showToast('No previous month data found.', 'warning');
+      const prevDayObj = state.months[prevYm].days[daysInMonth(prevYm)];
       const currDay1 = ensureMonth(ym).days[1];
       let copied = 0;
-      prevDayObj.meters.forEach((m, idx) => {
-        if (m.close !== '') {
-          currDay1.meters[idx].open = m.close;
-          copied++;
-        }
-      });
-      saveState();
-      renderAll();
-      showToast(`Pulled ${copied} closing reading(s) from ${formatDayDisplay(prevYm, lastDayPrev)}.`);
+      prevDayObj.meters.forEach((m, idx) => { if (m.close !== '') { currDay1.meters[idx].open = m.close; copied++; } });
+      saveState(); renderAll(); showToast(`Pulled ${copied} closing reading(s).`);
     }
 
-    /* -------------------- Invoice Import (.xls HTML, .xlsx, .csv) -------------------- */
     function parseFlexibleDate(raw) {
       if (!raw) return null;
       const s = String(raw).trim();
-      // Format: 01-Nov-26 or 01-Nov-2026
       const m1 = s.match(/^(\d{1,2})[-\/\s]([A-Za-z]{3,})[-\/\s](\d{2,4})$/);
       if (m1) {
-        const day = Number(m1[1]);
-        const monIdx = SHORT_MONTHS.findIndex(x => m1[2].toLowerCase().startsWith(x.toLowerCase()));
-        let year = Number(m1[3]);
-        if (year < 100) year += 2000;
-        if (monIdx >= 0) {
-          return { year, month: monIdx + 1, day, ym: `${year}-${String(monIdx + 1).padStart(2, '0')}` };
-        }
+        const day = Number(m1[1]), monIdx = SHORT_MONTHS.findIndex(x => m1[2].toLowerCase().startsWith(x.toLowerCase()));
+        let year = Number(m1[3]); if (year < 100) year += 2000;
+        if (monIdx >= 0) return { year, month: monIdx + 1, day, ym: `${year}-${String(monIdx + 1).padStart(2, '0')}` };
       }
-      // Format: YYYY-MM-DD
       const m2 = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
-      if (m2) {
-        const year = Number(m2[1]), month = Number(m2[2]), day = Number(m2[3]);
-        return { year, month, day, ym: `${year}-${String(month).padStart(2, '0')}` };
-      }
-      // Format: DD/MM/YYYY or DD-MM-YYYY
-      const m3 = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);
-      if (m3) {
-        const day = Number(m3[1]), month = Number(m3[2]);
-        let year = Number(m3[3]);
-        if (year < 100) year += 2000;
-        return { year, month, day, ym: `${year}-${String(month).padStart(2, '0')}` };
-      }
-      // Excel serial number
-      if (/^\d{5}$/.test(s)) {
-        const dt = new Date((Number(s) - 25569) * 86400 * 1000);
-        if (!isNaN(dt)) {
-          return {
-            year: dt.getUTCFullYear(),
-            month: dt.getUTCMonth() + 1,
-            day: dt.getUTCDate(),
-            ym: `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`
-          };
-        }
-      }
+      if (m2) return { year: Number(m2[1]), month: Number(m2[2]), day: Number(m2[3]), ym: `${m2[1]}-${String(m2[2]).padStart(2, '0')}` };
       return null;
     }
 
-    function normalizeHeader(h) {
-      return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    }
+    function normalizeHeader(h) { return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 
     function processInvoiceRows(rows) {
-      if (!rows || rows.length === 0) {
-        showToast('No data rows found in the uploaded file.', 'warning');
-        return;
-      }
-
-      let importedCount = 0;
-      let skippedNonCng = 0;
-      let skippedCancelled = 0;
-      let skippedDuplicates = 0;
-      let totalQty = 0;
-      let totalAmt = 0;
+      if (!rows || rows.length === 0) return showToast('No data rows found.', 'warning');
+      let importedCount = 0, skippedNonCng = 0, skippedCancelled = 0, skippedDuplicates = 0, totalQty = 0, totalAmt = 0;
       const touchedMonths = new Set();
-
-      // Build a set of already-imported invoice numbers across all months (plus within this file)
       const seenInvoiceNos = new Set();
       Object.values(state.months).forEach(mObj => {
-        if (mObj && Array.isArray(mObj.invoices)) {
-          mObj.invoices.forEach(inv => {
-            const key = String(inv.invoiceNo || '').trim().toUpperCase();
-            if (key) seenInvoiceNos.add(key);
-          });
-        }
+        (mObj?.invoices || []).forEach(inv => { const k = String(inv.invoiceNo || '').trim().toUpperCase(); if (k) seenInvoiceNos.add(k); });
       });
-
-      // Build daily accumulators per month
-      const dailySums = {}; // { ym: { day: { qty, amt, list: [] } } }
-
+      const dailySums = {};
       rows.forEach(row => {
-        // Normalize keys
         const norm = {};
         Object.keys(row).forEach(k => { norm[normalizeHeader(k)] = row[k]; });
-
         const product = String(norm['product'] || '').toUpperCase();
         if (!product) return;
-
-        // Filter strictly for CNG
-        if (!product.includes('CNG') && !product.includes('COMPRESSED NATURAL GAS')) {
-          skippedNonCng++;
-          return;
-        }
-
-        // Skip cancelled
+        if (!product.includes('CNG') && !product.includes('COMPRESSED NATURAL GAS')) { skippedNonCng++; return; }
         const cancelInd = String(norm['cancellationindicator'] || '').trim().toUpperCase();
-        if (cancelInd === 'X' || cancelInd === 'Y' || cancelInd === 'YES' || cancelInd === 'CANCELLED' || cancelInd === 'C') {
-          skippedCancelled++;
-          return;
-        }
-
+        if (['X', 'Y', 'YES', 'CANCELLED', 'C'].includes(cancelInd)) { skippedCancelled++; return; }
         const dateObj = parseFlexibleDate(norm['date']);
         if (!dateObj) return;
-
         const qty = toNum(norm['quantity']);
         const netAmt = toNum(norm['netamountlessoftransitlossrs']) || toNum(norm['invoiceamountrs']);
         if (qty <= 0 && netAmt <= 0) return;
-
-        // Duplicate invoice guard (by Invoice No)
         const invoiceNo = String(norm['invoiceno'] || '').trim();
         const invoiceKey = invoiceNo.toUpperCase();
-        if (invoiceKey && seenInvoiceNos.has(invoiceKey)) {
-          skippedDuplicates++;
-          return;
-        }
+        if (invoiceKey && seenInvoiceNos.has(invoiceKey)) { skippedDuplicates++; return; }
         if (invoiceKey) seenInvoiceNos.add(invoiceKey);
-
-        const ym = dateObj.ym;
-        const d = dateObj.day;
+        const ym = dateObj.ym, d = dateObj.day;
         touchedMonths.add(ym);
-
         if (!dailySums[ym]) dailySums[ym] = {};
         if (!dailySums[ym][d]) dailySums[ym][d] = { qty: 0, amt: 0, list: [] };
-
-        dailySums[ym][d].qty += qty;
-        dailySums[ym][d].amt += netAmt;
-        dailySums[ym][d].list.push({
-          dateStr: formatDayDisplay(ym, d),
-          day: d,
-          time: String(norm['time'] || '').trim(),
-          invoiceNo: invoiceNo,
-          plant: String(norm['plantname'] || '').trim(),
-          vehicle: String(norm['vehicle'] || '').trim(),
-          qty,
-          amt: netAmt
-        });
-
-        importedCount++;
-        totalQty += qty;
-        totalAmt += netAmt;
+        dailySums[ym][d].qty += qty; dailySums[ym][d].amt += netAmt;
+        dailySums[ym][d].list.push({ dateStr: formatDayDisplay(ym, d), day: d, time: String(norm['time'] || '').trim(), invoiceNo, plant: String(norm['plantname'] || '').trim(), vehicle: String(norm['vehicle'] || '').trim(), qty, amt: netAmt });
+        importedCount++; totalQty += qty; totalAmt += netAmt;
       });
-
-      // Apply to state (merge new non-duplicate invoices into existing day & log)
       touchedMonths.forEach(ym => {
         const mData = ensureMonth(ym);
-        if (!Array.isArray(mData.invoices)) mData.invoices = [];
         Object.keys(dailySums[ym]).forEach(dayKey => {
-          const d = Number(dayKey);
-          const sum = dailySums[ym][d];
-          const existingQty = toNum(mData.days[d].purQty);
-          const existingAmt = toNum(mData.days[d].purAmt);
-          const newQty = existingQty + sum.qty;
-          const newAmt = existingAmt + sum.amt;
-          mData.days[d].purQty = newQty.toFixed(3);
-          mData.days[d].purAmt = newAmt.toFixed(2);
+          const d = Number(dayKey), sum = dailySums[ym][d];
+          const newQty = toNum(mData.days[d].purQty) + sum.qty;
+          const newAmt = toNum(mData.days[d].purAmt) + sum.amt;
+          mData.days[d].purQty = newQty.toFixed(3); mData.days[d].purAmt = newAmt.toFixed(2);
           mData.days[d].purRate = newQty > 0 ? (newAmt / newQty).toFixed(2) : '';
           sum.list.forEach(inv => mData.invoices.push(inv));
         });
-        mData.invoices.sort((a, b) => a.day - b.day);
       });
-
-      if (importedCount > 0) {
-        const firstYm = Array.from(touchedMonths).sort()[0];
-        state.currentMonth = firstYm;
-        saveState();
-        renderAll();
-      }
-
-      showInfoModal(
-        'Invoice Import Complete',
-        `<div class="space-y-1.5">
-          <p><strong>CNG Invoices Imported:</strong> <span class="text-emerald-700 font-bold">${importedCount}</span></p>
-          <p><strong>Skipped Duplicates:</strong> <span class="${skippedDuplicates > 0 ? 'text-amber-700 font-bold' : ''}">${skippedDuplicates}</span></p>
-          <p><strong>Skipped Non-CNG Rows:</strong> ${skippedNonCng}</p>
-          <p><strong>Skipped Cancelled Rows:</strong> ${skippedCancelled}</p>
-          <hr class="my-2 border-slate-200"/>
-          <p><strong>Added CNG Qty:</strong> <span class="tabular-nums font-bold">${totalQty.toFixed(3)} kg/L</span></p>
-          <p><strong>Added Net Amount:</strong> <span class="tabular-nums font-bold">₹${totalAmt.toFixed(2)}</span></p>
-          ${touchedMonths.size > 0 ? `<p class="text-xs text-slate-500 pt-1">Updated month(s): <strong>${Array.from(touchedMonths).join(', ')}</strong></p>` : ''}
-        </div>`
-      );
-    }
-
-    function parseHtmlTableToRows(htmlText) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(htmlText, 'text/html');
-      const tables = Array.from(doc.querySelectorAll('table'));
-      if (tables.length === 0) return [];
-
-      // Find the table containing "Product" or "Invoice No"
-      let targetTable = tables[0];
-      for (const t of tables) {
-        const txt = t.textContent || '';
-        if (txt.includes('Product') && (txt.includes('Quantity') || txt.includes('Invoice'))) {
-          targetTable = t;
-          break;
-        }
-      }
-
-      const trs = Array.from(targetTable.querySelectorAll('tr'));
-      let headerIdx = -1;
-      let headers = [];
-
-      for (let i = 0; i < trs.length; i++) {
-        const cells = Array.from(trs[i].querySelectorAll('th, td')).map(c => c.textContent.trim());
-        const joined = cells.join('|').toLowerCase();
-        if (joined.includes('product') && joined.includes('date')) {
-          headerIdx = i;
-          headers = cells;
-          break;
-        }
-      }
-
-      if (headerIdx === -1) return [];
-
-      const rows = [];
-      for (let i = headerIdx + 1; i < trs.length; i++) {
-        const cells = Array.from(trs[i].querySelectorAll('td, th')).map(c => c.textContent.trim());
-        if (cells.length < 3) continue;
-        const obj = {};
-        headers.forEach((h, idx) => {
-          obj[h] = cells[idx] !== undefined ? cells[idx] : '';
-        });
-        rows.push(obj);
-      }
-      return rows;
+      if (importedCount > 0) { state.currentMonth = Array.from(touchedMonths).sort()[0]; saveState(); renderAll(); }
+      showInfoModal('Invoice Import Complete', `<p>Imported: <strong>${importedCount}</strong> • Duplicates skipped: <strong>${skippedDuplicates}</strong></p>`);
     }
 
     function handleInvoiceFile(file) {
       if (!file) return;
-      const ext = file.name.split('.').pop().toLowerCase();
-
-      if (ext === 'html' || ext === 'htm') {
-        const reader = new FileReader();
-        reader.onload = (e) => processInvoiceRows(parseHtmlTableToRows(e.target.result));
-        reader.readAsText(file);
-        return;
-      }
-
       const reader = new FileReader();
       reader.onload = (e) => {
-        const data = e.target.result;
-        // First try SheetJS
         try {
-          const wb = XLSX.read(data, { type: 'array' });
-          const firstSheet = wb.SheetNames[0];
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
-          if (rows && rows.length > 0) {
-            processInvoiceRows(rows);
-            return;
-          }
-        } catch (err) {
-          console.warn('SheetJS failed, trying HTML-table fallback...', err);
-        }
-
-        // Fallback: parse as HTML-table .xls
-        try {
-          const textDecoder = new TextDecoder('utf-8');
-          const htmlText = textDecoder.decode(new Uint8Array(data));
-          const rows = parseHtmlTableToRows(htmlText);
-          processInvoiceRows(rows);
-        } catch (err2) {
-          showToast('Could not parse invoice file. Ensure it is a valid .xls, .xlsx, or .csv file.', 'error');
-        }
+          const wb = XLSX.read(e.target.result, { type: 'array' });
+          processInvoiceRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }));
+        } catch (err) { showToast('Could not parse invoice file.', 'error'); }
       };
       reader.readAsArrayBuffer(file);
     }
 
-    /* -------------------- Excel Export (.xlsx) -------------------- */
     function exportMonthToExcel(ym) {
-      const mData = ensureMonth(ym);
-      const totalDays = daysInMonth(ym);
-      const s = calcMonthSummary(ym);
-
-      // Sheet 1: Monthly DSR
+      const mData = ensureMonth(ym), totalDays = daysInMonth(ym), s = calcMonthSummary(ym);
       const dsrRows = [];
       for (let d = 1; d <= totalDays; d++) {
-        const dayObj = mData.days[d];
-        const cm = calcDayMetrics(dayObj);
-        const notes = dayObj.meters.filter(m => m.note && m.note.trim()).map(m => `M${m.id}: ${m.note.trim()}`).join('; ');
-        dsrRows.push({
-          'Date': formatDayDisplay(ym, d),
-          'CNG Sale Litres': Number(cm.saleQty.toFixed(3)),
-          'CNG Sale Rate': Number(cm.saleRate.toFixed(2)),
-          'CNG Sale Amount': Number(cm.saleAmt.toFixed(2)),
-          'CNG Purchase Litres': Number(cm.purQty.toFixed(3)),
-          'CNG Purchase Rate': Number(cm.purRate.toFixed(2)),
-          'CNG Purchase Amount': Number(cm.purAmt.toFixed(2)),
-          'Meter Jump': Number(cm.totalJump.toFixed(3)),
-          'Jump Remarks': notes
-        });
+        const cm = calcDayMetrics(mData.days[d]);
+        dsrRows.push({ Date: formatDayDisplay(ym, d), 'CNG Sale Litres': Number(cm.saleQty.toFixed(3)), 'CNG Sale Rate': Number(cm.saleRate.toFixed(2)), 'CNG Sale Amount': Number(cm.saleAmt.toFixed(2)), 'CNG Purchase Litres': Number(cm.purQty.toFixed(3)), 'CNG Purchase Rate': Number(cm.purRate.toFixed(2)), 'CNG Purchase Amount': Number(cm.purAmt.toFixed(2)) });
       }
-      dsrRows.push({
-        'Date': 'TOTAL',
-        'CNG Sale Litres': Number(s.saleQty.toFixed(3)),
-        'CNG Sale Rate': s.saleQty > 0 ? Number((s.saleAmt / s.saleQty).toFixed(2)) : 0,
-        'CNG Sale Amount': Number(s.saleAmt.toFixed(2)),
-        'CNG Purchase Litres': Number(s.purQty.toFixed(3)),
-        'CNG Purchase Rate': s.purQty > 0 ? Number((s.purAmt / s.purQty).toFixed(2)) : 0,
-        'CNG Purchase Amount': Number(s.purAmt.toFixed(2)),
-        'Meter Jump': Number(s.totalJump.toFixed(3)),
-        'Jump Remarks': ''
-      });
-
-      // Sheet 2: 8-Meter Readings
-      const meterRows = [];
-      for (let d = 1; d <= totalDays; d++) {
-        const dayObj = mData.days[d];
-        const row = { 'Date': formatDayDisplay(ym, d) };
-        dayObj.meters.forEach(m => {
-          const r = calcMeterSale(m);
-          row[`M${m.id} Open`] = m.open === '' ? '' : Number(toNum(m.open).toFixed(3));
-          row[`M${m.id} Close`] = m.close === '' ? '' : Number(toNum(m.close).toFixed(3));
-          row[`M${m.id} Jump`] = m.jump === '' ? '' : Number(toNum(m.jump).toFixed(3));
-          row[`M${m.id} Reset`] = m.isReset ? 'RESET' : '';
-          row[`M${m.id} Pre-Reset`] = m.preResetClose === '' ? '' : Number(toNum(m.preResetClose).toFixed(3));
-          row[`M${m.id} Sale`] = Number(r.net.toFixed(3));
-        });
-        meterRows.push(row);
-      }
-
-      // Sheet 3: CNG Monthly Statement
-      const stmtRows = [
-        { 'CNG MONTHLY STATEMENT': 'Total CNG Sale Litres', 'Value': Number(s.saleQty.toFixed(3)) },
-        { 'CNG MONTHLY STATEMENT': 'Total CNG Purchase Litres', 'Value': Number(s.purQty.toFixed(3)) },
-        { 'CNG MONTHLY STATEMENT': 'Difference (+/-)', 'Value': Number(s.qtyDiff.toFixed(3)) },
-        { 'CNG MONTHLY STATEMENT': 'Total CNG Sale Amount', 'Value': Number(s.saleAmt.toFixed(2)) },
-        { 'CNG MONTHLY STATEMENT': 'Total CNG Purchase Amount', 'Value': Number(s.purAmt.toFixed(2)) },
-        { 'CNG MONTHLY STATEMENT': 'Total CNG Sale Margin', 'Value': Number(s.margin.toFixed(2)) },
-        { 'CNG MONTHLY STATEMENT': 'Difference (+/-) Rounding', 'Value': Number(s.roundDiff.toFixed(2)) }
-      ];
-
       const wb = XLSX.utils.book_new();
-      const ws1 = XLSX.utils.json_to_sheet(dsrRows);
-      const ws2 = XLSX.utils.json_to_sheet(meterRows);
-      const ws3 = XLSX.utils.json_to_sheet(stmtRows);
-
-      XLSX.utils.book_append_sheet(wb, ws1, 'Monthly DSR');
-      XLSX.utils.book_append_sheet(wb, ws2, '8-Meter Readings');
-      XLSX.utils.book_append_sheet(wb, ws3, 'CNG Monthly Statement');
-
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dsrRows), 'Monthly DSR');
       XLSX.writeFile(wb, `CNG_DSR_Ajanta_${ym}.xlsx`);
       showToast(`Exported CNG_DSR_Ajanta_${ym}.xlsx`);
     }
 
-    /* -------------------- Tabs -------------------- */
     function setActiveTab(tabName) {
-      ['dsr', 'meters', 'history', 'invoices'].forEach(t => {
-        const el = document.getElementById(`tab-${t}`);
-        if (el) el.classList.toggle('hidden', t !== tabName);
-      });
+      ['dsr', 'meters', 'history', 'invoices'].forEach(t => document.getElementById(`tab-${t}`)?.classList.toggle('hidden', t !== tabName));
       document.querySelectorAll('.tab-btn').forEach(btn => {
         const active = btn.dataset.tab === tabName;
-        btn.classList.toggle('border-emerald-400', active);
-        btn.classList.toggle('text-emerald-300', active);
-        btn.classList.toggle('border-transparent', !active);
-        btn.classList.toggle('text-slate-400', !active);
+        btn.classList.toggle('border-emerald-400', active); btn.classList.toggle('text-emerald-300', active);
+        btn.classList.toggle('border-transparent', !active); btn.classList.toggle('text-slate-400', !active);
       });
     }
 
-    /* -------------------- Expose Handlers for Inline HTML Events -------------------- */
     window.openDayInMetersTab = openDayInMetersTab;
     window.updateDayField = updateDayField;
     window.setMeterFilter = setMeterFilter;
@@ -2241,249 +1389,114 @@
     window.switchMonth = switchMonth;
     window.exportMonthToExcel = exportMonthToExcel;
     window.deleteMonth = deleteMonth;
-    window.fillRateDown = fillRateDown;
 
-    /* -------------------- Event Bindings & Bootstrap -------------------- */
     function bootstrapApp() {
       ensureMonth(state.currentMonth);
       renderAll();
       initCloudAndLoad();
 
-      // Tabs
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
-      });
-
-      // Pull Prev Month Closings
-      const carryBtn = document.getElementById('carryForwardPrevMonthBtn');
-      if (carryBtn) {
-        carryBtn.addEventListener('click', pullPrevMonthClosings);
-      }
-
-      // Month Picker & Arrows
-      document.getElementById('monthPicker').addEventListener('change', (e) => {
-        if (e.target.value) switchMonth(e.target.value);
-      });
-      document.getElementById('prevMonthBtn').addEventListener('click', () => {
-        switchMonth(getAdjacentMonth(state.currentMonth, -1));
-      });
-      document.getElementById('nextMonthBtn').addEventListener('click', () => {
-        switchMonth(getAdjacentMonth(state.currentMonth, 1));
-      });
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => setActiveTab(btn.dataset.tab)));
+      document.getElementById('carryForwardPrevMonthBtn')?.addEventListener('click', pullPrevMonthClosings);
+      document.getElementById('monthPicker').addEventListener('change', (e) => { if (e.target.value) switchMonth(e.target.value); });
+      document.getElementById('prevMonthBtn').addEventListener('click', () => switchMonth(getAdjacentMonth(state.currentMonth, -1)));
+      document.getElementById('nextMonthBtn').addEventListener('click', () => switchMonth(getAdjacentMonth(state.currentMonth, 1)));
       document.getElementById('newMonthBtn').addEventListener('click', () => {
         const nextYm = getAdjacentMonth(state.currentMonth, 1);
-        ensureMonth(nextYm);
-        cascadeOpeningsFrom(state.currentMonth, daysInMonth(state.currentMonth));
-        switchMonth(nextYm);
-        showToast(`Created & opened ${formatMonthLabel(nextYm)} with carried-forward closings and rates.`);
+        ensureMonth(nextYm); cascadeOpeningsFrom(state.currentMonth, daysInMonth(state.currentMonth)); switchMonth(nextYm);
       });
-      document.getElementById('importInvoiceBtn').addEventListener('click', () => {
-        document.getElementById('invoiceFileInput').click();
-      });
-      document.getElementById('invoiceFileInput').addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (file) handleInvoiceFile(file);
-        e.target.value = '';
-      });
-
-      // Export Excel
-      document.getElementById('exportExcelBtn').addEventListener('click', () => {
-        exportMonthToExcel(state.currentMonth);
-      });
-
-      // Backup JSON
+      document.getElementById('importInvoiceBtn').addEventListener('click', () => document.getElementById('invoiceFileInput').click());
+      document.getElementById('invoiceFileInput').addEventListener('change', (e) => { if (e.target.files[0]) handleInvoiceFile(e.target.files[0]); e.target.value = ''; });
+      document.getElementById('exportExcelBtn').addEventListener('click', () => exportMonthToExcel(state.currentMonth));
       document.getElementById('backupJsonBtn').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `CNG_DSR_Backup_${new Date().toISOString().slice(0,10)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast('JSON backup downloaded.');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `CNG_DSR_Backup_${new Date().toISOString().slice(0,10)}.json`; a.click();
       });
-
-      // Restore JSON
-      document.getElementById('restoreJsonBtn').addEventListener('click', () => {
-        document.getElementById('restoreJsonInput').click();
-      });
+      document.getElementById('restoreJsonBtn').addEventListener('click', () => document.getElementById('restoreJsonInput').click());
       document.getElementById('restoreJsonInput').addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+        const file = e.target.files[0]; if (!file) return;
         const reader = new FileReader();
         reader.onload = async (ev) => {
           try {
             const parsed = JSON.parse(ev.target.result);
-            if (parsed && parsed.months) {
-              const previousMonths = Object.keys(state.months);
-              const restoredMonths = Object.keys(parsed.months);
-              // Remove cloud months not present in restored backup
-              for (const oldYm of previousMonths) {
-                if (!restoredMonths.includes(oldYm)) {
-                  await deleteMonthFromCloud(oldYm);
-                }
-              }
+            if (parsed?.months) {
               Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
-              state.months = parsed.months;
-              state.currentMonth = parsed.currentMonth || DEFAULT_MONTH;
-              ensureMonth(state.currentMonth);
-              await saveState();
-              renderAll();
-              showToast('Backup restored & synced to cloud.');
-            } else {
-              showToast('Invalid JSON backup structure.', 'error');
+              state.months = parsed.months; state.currentMonth = parsed.currentMonth || DEFAULT_MONTH;
+              ensureMonth(state.currentMonth); await saveState(); renderAll(); showToast('Backup restored.');
             }
-          } catch (err) {
-            showToast('Failed to parse JSON file.', 'error');
-          }
+          } catch (_) { showToast('Invalid JSON backup.', 'error'); }
         };
-        reader.readAsText(file);
-        e.target.value = '';
+        reader.readAsText(file); e.target.value = '';
       });
+      document.getElementById('clearMonthInvoicesBtn').addEventListener('click', () => { ensureMonth(state.currentMonth).invoices = []; saveState(); renderInvoiceLog(state.currentMonth); });
 
-      // Clear Month Invoices
-      document.getElementById('clearMonthInvoicesBtn').addEventListener('click', () => {
-        const mData = ensureMonth(state.currentMonth);
-        mData.invoices = [];
-        saveState();
-        renderInvoiceLog(state.currentMonth);
-        showToast('Cleared invoice log for this month.');
-      });
-
-      // Drawer Buttons
       const guardDrawerBeforeSave = (day) => {
         if (!day) return true;
         const dayObj = state.months[state.currentMonth]?.days?.[day];
-        if (dayObj && hasNegativeMeterWarning(dayObj)) {
-          showToast('Negative sales are not allowed. Check Closing ≥ Opening, fill Reset details/remarks, and ensure Jump does not exceed sale.', 'error');
-          openMeterDrawer(day);
-          return false;
-        }
+        if (dayObj && hasNegativeMeterWarning(dayObj)) { showToast('Negative sales are not allowed.', 'error'); openMeterDrawer(day); return false; }
         return true;
       };
-
-      document.getElementById('closeDrawerBtn').addEventListener('click', () => {
-        const day = state.activeDrawerDay;
-        if (day && !guardDrawerBeforeSave(day)) return;
-        if (day) cascadeOpeningsFrom(state.currentMonth, day);
-        saveState();
-        renderAll();
-        closeMeterDrawer();
-      });
-      document.getElementById('meterDrawerBackdrop').addEventListener('click', () => {
-        const day = state.activeDrawerDay;
-        if (day && !guardDrawerBeforeSave(day)) return;
-        if (day) cascadeOpeningsFrom(state.currentMonth, day);
-        saveState();
-        renderAll();
-        closeMeterDrawer();
-      });
-      document.getElementById('drawerSaveBtn').addEventListener('click', () => {
-        const day = state.activeDrawerDay;
-        if (day && !guardDrawerBeforeSave(day)) return;
-        if (day) cascadeOpeningsFrom(state.currentMonth, day);
-        saveState();
-        renderAll();
-        closeMeterDrawer();
-        showToast(`Saved Day ${day || ''} readings.`);
+      ['closeDrawerBtn', 'meterDrawerBackdrop', 'drawerSaveBtn'].forEach(id => {
+        document.getElementById(id)?.addEventListener('click', () => {
+          const day = state.activeDrawerDay;
+          if (day && !guardDrawerBeforeSave(day)) return;
+          if (day) cascadeOpeningsFrom(state.currentMonth, day);
+          saveState(); renderAll(); closeMeterDrawer();
+        });
       });
       document.getElementById('drawerSaveNextBtn').addEventListener('click', () => {
         const curr = state.activeDrawerDay;
         if (curr && !guardDrawerBeforeSave(curr)) return;
         if (curr) cascadeOpeningsFrom(state.currentMonth, curr);
-        saveState();
-        renderAll();
-        const totalDays = daysInMonth(state.currentMonth);
-        if (curr < totalDays) {
-          openMeterDrawer(curr + 1);
-        } else {
-          closeMeterDrawer();
-          showToast('Month complete! Click "+ New Month" to roll over.');
-        }
+        saveState(); renderAll();
+        if (curr < daysInMonth(state.currentMonth)) openMeterDrawer(curr + 1); else closeMeterDrawer();
       });
       document.getElementById('drawerPrevDayBtn').addEventListener('click', () => {
         const curr = state.activeDrawerDay;
         if (curr && !guardDrawerBeforeSave(curr)) return;
         if (curr) cascadeOpeningsFrom(state.currentMonth, curr);
-        saveState();
-        renderAll();
+        saveState(); renderAll();
         if (curr > 1) openMeterDrawer(curr - 1);
       });
 
-      // Info Modal
-      document.getElementById('closeInfoModalBtn').addEventListener('click', () => {
-        document.getElementById('infoModalBackdrop').classList.add('hidden');
-      });
-      document.getElementById('infoModalOkBtn').addEventListener('click', () => {
-        document.getElementById('infoModalBackdrop').classList.add('hidden');
-      });
+      document.getElementById('closeInfoModalBtn').addEventListener('click', () => document.getElementById('infoModalBackdrop').classList.add('hidden'));
+      document.getElementById('infoModalOkBtn').addEventListener('click', () => document.getElementById('infoModalBackdrop').classList.add('hidden'));
 
-      // Cloud Setup Modal
       const cloudModal = document.getElementById('cloudConfigModalBackdrop');
       const cloudTextarea = document.getElementById('cloudConfigTextarea');
-      document.getElementById('cloudSetupBtn')?.addEventListener('click', () => {
-        cloudTextarea.value = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : '';
-        cloudModal.classList.remove('hidden');
-      });
+      document.getElementById('cloudSetupBtn')?.addEventListener('click', () => { cloudTextarea.value = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : ''; cloudModal.classList.remove('hidden'); });
       document.getElementById('closeCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
       document.getElementById('cancelCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
       document.getElementById('clearCloudConfigBtn')?.addEventListener('click', () => {
         firebaseConfig = null;
+        try { sessionStorage.removeItem(CLOUD_CONFIG_STORAGE_KEY); } catch (_) {}
         cloudTextarea.value = '';
-        if (typeof unsubscribeMonths === 'function') {
-          unsubscribeMonths();
-        }
-        unsubscribeMonths = null;
-        hasLoadedInitialSnapshot = false;
-        currentUser = null;
+        if (typeof unsubscribeMonths === 'function') unsubscribeMonths();
+        unsubscribeMonths = null; hasLoadedInitialSnapshot = false; currentUser = null;
         setSyncStatus('error', 'Session Only');
-        const uidEl = document.getElementById('cloudUserIdDisplay');
-        if (uidEl) uidEl.textContent = 'Click "Cloud Config" to connect';
         cloudModal.classList.add('hidden');
-        showToast('Cloud config cleared (in-memory session active).');
       });
       document.getElementById('saveCloudConfigBtn')?.addEventListener('click', () => {
         const raw = cloudTextarea.value.trim();
-        if (!raw) {
-          showToast('Paste a valid Firebase JSON config first.', 'warning');
-          return;
-        }
+        if (!raw) return showToast('Paste a valid Firebase JSON config first.', 'warning');
         try {
-          let candidate = raw;
-          // Support pasting "const firebaseConfig = { ... };" or trailing commas
-          candidate = candidate.replace(/^\s*(?:const|let|var)\s+\w+\s*=\s*/i, '').replace(/;\s*$/, '');
+          const candidate = raw.replace(/^\s*(?:const|let|var)\s+\w+\s*=\s*/i, '').replace(/;\s*$/, '');
           let parsed;
-          try {
-            parsed = JSON.parse(candidate);
-          } catch (_) {
-            // Convert unquoted JS keys and single quotes to JSON-compatible text
-            const normalized = candidate
-              .replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":')
-              .replace(/'/g, '"')
-              .replace(/,\s*([}\]])/g, '$1');
-            parsed = JSON.parse(normalized);
+          try { parsed = JSON.parse(candidate); } catch (_) {
+            parsed = JSON.parse(candidate.replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":').replace(/'/g, '"').replace(/,\s*([}\]])/g, '$1'));
           }
-          if (!parsed || !parsed.apiKey || !parsed.projectId) {
-            showToast('Config must include at least apiKey and projectId.', 'error');
-            return;
-          }
+          if (!parsed?.apiKey || !parsed?.projectId) return showToast('Config must include apiKey and projectId.', 'error');
           firebaseConfig = parsed;
+          try { sessionStorage.setItem(CLOUD_CONFIG_STORAGE_KEY, JSON.stringify(parsed)); } catch (_) {}
           hasLoadedInitialSnapshot = false;
           Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
           cloudModal.classList.add('hidden');
           initCloudAndLoad();
-          showToast('Connecting to cloud...');
-        } catch (err) {
-          showToast('Invalid JSON or JS config format.', 'error');
-        }
+        } catch (_) { showToast('Invalid JSON or JS config format.', 'error'); }
       });
     }
 
-    if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', bootstrapApp);
-    } else {
-      bootstrapApp();
-    }
+    if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', bootstrapApp);
+    else bootstrapApp();
   </script>
 </body>
 </html>
