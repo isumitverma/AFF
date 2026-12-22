@@ -85,9 +85,6 @@
               <span id="cloudSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
               <span id="cloudSyncText">Connecting...</span>
             </span>
-            <button id="cloudSetupBtn" type="button" title="Configure Cloud Sync" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition no-print">
-              Cloud Config
-            </button>
           </h1>
           <p class="text-xs text-slate-400">Ajanta Fill N Fly • 152706</p>
         </div>
@@ -439,37 +436,6 @@
     </div>
   </div>
 
-  <div id="cloudConfigModalBackdrop" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="text-sm font-bold">Cloud Sync Configuration</h3>
-        <button id="closeCloudConfigBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="p-5 space-y-3 text-sm text-slate-700">
-        <p class="text-xs text-slate-500">
-          Uses your host's Firebase config automatically when deployed. To avoid committing API keys to GitHub, paste your Firebase config JSON here in the browser or inject it via hosting.
-        </p>
-        <textarea id="cloudConfigTextarea" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
-          class="w-full font-mono text-xs p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500"></textarea>
-        <div class="flex items-center justify-between pt-1">
-          <button id="clearCloudConfigBtn" type="button" class="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition">
-            Clear Config
-          </button>
-          <div class="flex items-center gap-2">
-            <button id="cancelCloudConfigBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition">
-              Cancel
-            </button>
-            <button id="saveCloudConfigBtn" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
-              Save &amp; Connect
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
 
   <script type="module">
@@ -479,6 +445,14 @@
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
     const CLOUD_CONFIG_STORAGE_KEY = 'aff_cng_dsr_firebase_config_v1';
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBlq_oH0zPydSNaNvXgmsJkKlumBo_MUB0",
+      authDomain: "aff-dsr.firebaseapp.com",
+      projectId: "aff-dsr",
+      storageBucket: "aff-dsr.firebasestorage.app",
+      messagingSenderId: "498254241727",
+      appId: "1:498254241727:web:5206ca6b21907096f30b0a"
+    };
 
     function resolveInjectedFirebaseConfig() {
       const raw = typeof __firebase_config !== 'undefined'
@@ -493,13 +467,13 @@
         }
       }
       try {
-        const saved = sessionStorage.getItem(CLOUD_CONFIG_STORAGE_KEY);
+        const saved = localStorage.getItem(CLOUD_CONFIG_STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
           if (parsed && parsed.apiKey && parsed.projectId) return parsed;
         }
       } catch (_) {}
-      return null;
+      return DEFAULT_FIREBASE_CONFIG;
     }
 
     let firebaseConfig = resolveInjectedFirebaseConfig();
@@ -1361,7 +1335,7 @@
     }
 
     function exportMonthToExcel(ym) {
-      const mData = ensureMonth(ym), totalDays = daysInMonth(ym), s = calcMonthSummary(ym);
+      const mData = ensureMonth(ym), totalDays = daysInMonth(ym);
       const dsrRows = [];
       for (let d = 1; d <= totalDays; d++) {
         const cm = calcDayMetrics(mData.days[d]);
@@ -1460,39 +1434,6 @@
 
       document.getElementById('closeInfoModalBtn').addEventListener('click', () => document.getElementById('infoModalBackdrop').classList.add('hidden'));
       document.getElementById('infoModalOkBtn').addEventListener('click', () => document.getElementById('infoModalBackdrop').classList.add('hidden'));
-
-      const cloudModal = document.getElementById('cloudConfigModalBackdrop');
-      const cloudTextarea = document.getElementById('cloudConfigTextarea');
-      document.getElementById('cloudSetupBtn')?.addEventListener('click', () => { cloudTextarea.value = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : ''; cloudModal.classList.remove('hidden'); });
-      document.getElementById('closeCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
-      document.getElementById('cancelCloudConfigBtn')?.addEventListener('click', () => cloudModal.classList.add('hidden'));
-      document.getElementById('clearCloudConfigBtn')?.addEventListener('click', () => {
-        firebaseConfig = null;
-        try { sessionStorage.removeItem(CLOUD_CONFIG_STORAGE_KEY); } catch (_) {}
-        cloudTextarea.value = '';
-        if (typeof unsubscribeMonths === 'function') unsubscribeMonths();
-        unsubscribeMonths = null; hasLoadedInitialSnapshot = false; currentUser = null;
-        setSyncStatus('error', 'Session Only');
-        cloudModal.classList.add('hidden');
-      });
-      document.getElementById('saveCloudConfigBtn')?.addEventListener('click', () => {
-        const raw = cloudTextarea.value.trim();
-        if (!raw) return showToast('Paste a valid Firebase JSON config first.', 'warning');
-        try {
-          const candidate = raw.replace(/^\s*(?:const|let|var)\s+\w+\s*=\s*/i, '').replace(/;\s*$/, '');
-          let parsed;
-          try { parsed = JSON.parse(candidate); } catch (_) {
-            parsed = JSON.parse(candidate.replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":').replace(/'/g, '"').replace(/,\s*([}\]])/g, '$1'));
-          }
-          if (!parsed?.apiKey || !parsed?.projectId) return showToast('Config must include apiKey and projectId.', 'error');
-          firebaseConfig = parsed;
-          try { sessionStorage.setItem(CLOUD_CONFIG_STORAGE_KEY, JSON.stringify(parsed)); } catch (_) {}
-          hasLoadedInitialSnapshot = false;
-          Object.keys(lastSyncedMonthJson).forEach(k => delete lastSyncedMonthJson[k]);
-          cloudModal.classList.add('hidden');
-          initCloudAndLoad();
-        } catch (_) { showToast('Invalid JSON or JS config format.', 'error'); }
-      });
     }
 
     if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', bootstrapApp);
